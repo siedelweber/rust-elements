@@ -21,7 +21,7 @@ use std::{self, collections::BTreeMap, fmt};
 use secp256k1_zkp::{
     self,
     rand::{CryptoRng, RngCore},
-    PedersenCommitment, SecretKey, Tag, Tweak, Verification, ZERO_TWEAK,
+    PedersenCommitment, SecretKey, SecretTweak, Tag, Verification,
 };
 use secp256k1_zkp::{Generator, Secp256k1, Signing};
 
@@ -216,12 +216,18 @@ mod range_proof_message {
     use super::{Asset, AssetId, AssetBlindingFactor};
 
     /// The Rangeproof message
-    #[derive(Debug, Clone, Eq, PartialEq, Hash, Ord, PartialOrd)]
+    #[derive(Clone, Eq, PartialEq)]
     pub struct RangeProofMessage {
         /// The asset id
         asset_id: AssetId,
         /// The asset blinding factor
         asset_bf: AssetBlindingFactor,
+    }
+
+    impl fmt::Debug for RangeProofMessage {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("RangeProofMessage(<redacted>)")
+        }
     }
 
     impl RangeProofMessage {
@@ -242,7 +248,7 @@ mod range_proof_message {
 
         /// Computes the commmitment of the rangeproof message.
         pub fn commitment<C: Signing>(&self, _secp: &Secp256k1<C>) -> Generator {
-            Generator::new_blinded(self.asset_id.into_tag(), self.asset_bf.into_inner())
+            Generator::new_blinded(self.asset_id.into_tag(), &self.asset_bf.0)
         }
 
         /// Parses a message from bytes
@@ -291,7 +297,7 @@ mod range_proof_message {
         pub fn to_byte_array(&self) -> [u8; 64] {
             let mut message = [0u8; 64];
             message[..32].copy_from_slice(self.asset_id.into_tag().as_ref());
-            message[32..].copy_from_slice(self.asset_bf.into_inner().as_ref());
+            message[32..].copy_from_slice(&self.asset_bf.to_secret_bytes());
             message
         }
     }
@@ -316,13 +322,14 @@ mod range_proof_message {
 
     impl fmt::Display for RangeProofMessageError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            match *self {
+            match self {
                 Self::NullExpectedAsset => f.write_str("rangeproof associated with null asset"),
                 Self::ExplicitAssetMismatch { in_txout, in_message } => {
                     write!(f, "txout had explicit asset ID {in_txout}, but rangeproof encoded asset ID {in_message}")
                 }
                 Self::ExplicitAssetNonzeroBf { blinding_factor } => {
-                    write!(f, "txout had explicit asset ID, but rangeproof encoded a nonzero asset blinding factor {blinding_factor}")
+                    let _ = blinding_factor;
+                    f.write_str("txout had explicit asset ID, but rangeproof encoded a nonzero asset blinding factor")
                 }
                 Self::ConfidentialAssetMismatch { in_txout, in_message } => {
                     write!(f, "txout had asset commitment {in_txout}, but rangeproof encoded asset commitment {in_message}")
@@ -352,7 +359,7 @@ pub use self::range_proof_message::{RangeProofMessage, RangeProofMessageError};
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
 )]
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct TxOutSecrets {
     /// Asset
     pub asset: AssetId,
@@ -362,6 +369,12 @@ pub struct TxOutSecrets {
     pub value: u64,
     /// Value Blinding factor
     pub value_bf: ValueBlindingFactor,
+}
+
+impl fmt::Debug for TxOutSecrets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TxOutSecrets(<redacted>)")
+    }
 }
 
 impl TxOutSecrets {
@@ -385,16 +398,16 @@ impl TxOutSecrets {
     /// Returns a tuple `(assetid, blind_factor, generator)` if the blinds are
     /// consistent with asset commitment
     /// Otherwise, returns an error
-    pub fn surjection_inputs<C: Signing>(&self, _secp: &Secp256k1<C>) -> (Generator, Tag, Tweak) {
+    pub fn surjection_inputs<C: Signing>(&self, _secp: &Secp256k1<C>) -> (Generator, Tag, SecretTweak) {
         let tag = self.asset.into_tag();
-        let bf = self.asset_bf.into_inner();
-        let gen = Generator::new_blinded(tag, bf);
+        let bf = self.asset_bf.0.clone();
+        let gen = Generator::new_blinded(tag, &bf);
         (gen, tag, bf)
     }
 
     /// Gets the required fields for last value blinding factor calculation from [`TxOutSecrets`]
     pub fn value_blind_inputs(&self) -> (u64, AssetBlindingFactor, ValueBlindingFactor) {
-        (self.value, self.asset_bf, self.value_bf)
+        (self.value, self.asset_bf.clone(), self.value_bf.clone())
     }
 
     /// Checks if secrets "open" the asset and value commitments of `txout`.
@@ -407,7 +420,7 @@ impl TxOutSecrets {
                 asset == self.asset && self.asset_bf == AssetBlindingFactor::zero()
             }
             Asset::Confidential(_) => {
-                txout.asset == Asset::new_confidential(secp, self.asset, self.asset_bf)
+                txout.asset == Asset::new_confidential(secp, self.asset, &self.asset_bf)
             }
         };
 
@@ -421,8 +434,8 @@ impl TxOutSecrets {
                     secp,
                     self.value,
                     self.asset,
-                    self.value_bf,
-                    self.asset_bf,
+                    &self.value_bf,
+                    &self.asset_bf,
                 )
                 .is_ok_and(|value| txout.value == value)
             }
@@ -439,7 +452,7 @@ impl TxOutSecrets {
 ///
 /// Explicit assets can be provided as [`SurjectionInput::Unknown`]. There is no
 /// need to construct a `Known` variant with secrets
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum SurjectionInput {
     /// Unknown inputs for whom we don't know the secrets(asset tags/blinding factors)
     Unknown(Asset),
@@ -450,6 +463,12 @@ pub enum SurjectionInput {
         /// Asset Blinding Factor
         asset_bf: AssetBlindingFactor,
     },
+}
+
+impl fmt::Debug for SurjectionInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SurjectionInput(<redacted>)")
+    }
 }
 
 impl From<TxOutSecrets> for SurjectionInput {
@@ -485,19 +504,19 @@ impl SurjectionInput {
     pub fn surjection_target<C: Signing>(
         &self,
         secp: &Secp256k1<C>,
-    ) -> Result<(Generator, Tag, Tweak), TxOutError> {
+    ) -> Result<(Generator, Tag, SecretTweak), TxOutError> {
         match self {
             SurjectionInput::Unknown(asset) => {
                 let gen = asset
                     .into_asset_gen(secp)
                     .ok_or(TxOutError::UnExpectedNullAsset)?;
                 // Return the input as 0 tag and 0 tweak. This also correctly handles explicit case
-                Ok((gen, Tag::default(), ZERO_TWEAK))
+                Ok((gen, Tag::default(), SecretTweak::from_secret_bytes([0; 32]).expect("zero is valid")))
             }
             SurjectionInput::Known { asset, asset_bf } => {
                 let tag = asset.into_tag();
-                let bf = asset_bf.into_inner();
-                let gen = Generator::new_blinded(tag, bf);
+                let bf = asset_bf.0.clone();
+                let gen = Generator::new_blinded(tag, &bf);
                 Ok((gen, tag, bf))
             }
         }
@@ -515,13 +534,13 @@ impl Asset {
         self,
         rng: &mut R,
         secp: &Secp256k1<C>,
-        asset_bf: AssetBlindingFactor,
+        asset_bf: &AssetBlindingFactor,
         spent_utxo_secrets: &[S],
     ) -> Result<(Self, SurjectionProof), ConfidentialTxOutError>
     where
         R: RngCore + CryptoRng,
         C: Signing,
-        S: Into<SurjectionInput> + Copy,
+        S: Into<SurjectionInput> + Clone,
     {
         let asset = self
             .explicit()
@@ -532,7 +551,7 @@ impl Asset {
             .iter()
             .enumerate()
             .map(|(i, surject_inp)| {
-                (*surject_inp)
+                surject_inp.clone()
                     .into()
                     .surjection_target(secp)
                     .map_err(|e| ConfidentialTxOutError::TxOutError(i, e))
@@ -556,9 +575,9 @@ impl Value {
     pub fn blind<C: Signing>(
         self,
         secp: &Secp256k1<C>,
-        vbf: ValueBlindingFactor,
+        vbf: &ValueBlindingFactor,
         receiver_blinding_pk: secp256k1_zkp::PublicKey,
-        ephemeral_sk: SecretKey,
+        ephemeral_sk: &SecretKey,
         spk: &Script,
         msg: &RangeProofMessage,
     ) -> Result<(Self, Nonce, RangeProof), ConfidentialTxOutError> {
@@ -566,7 +585,7 @@ impl Value {
             Nonce::with_ephemeral_sk(secp, ephemeral_sk, &receiver_blinding_pk);
 
         let (value_commit, rangeproof) =
-            self.blind_with_shared_secret(secp, vbf, shared_secret, spk, msg)?;
+            self.blind_with_shared_secret(secp, vbf, &shared_secret, spk, msg)?;
         Ok((value_commit, nonce, rangeproof))
     }
 
@@ -577,8 +596,8 @@ impl Value {
     pub fn blind_with_shared_secret<C: Signing>(
         self,
         secp: &Secp256k1<C>,
-        vbf: ValueBlindingFactor,
-        shared_secret: SecretKey,
+        vbf: &ValueBlindingFactor,
+        shared_secret: &SecretKey,
         spk: &Script,
         msg: &RangeProofMessage,
     ) -> Result<(Self, RangeProof), ConfidentialTxOutError> {
@@ -594,7 +613,7 @@ impl Value {
             TxOut::RANGEPROOF_MIN_VALUE,
             value_commitment.commitment().expect("confidential value"),
             value,
-            vbf.into_inner(),
+            &vbf.0,
             &msg.to_byte_array(),
             spk.as_bytes(),
             shared_secret,
@@ -638,7 +657,7 @@ impl TxOut {
     where
         R: RngCore + CryptoRng,
         C: Signing,
-        S: Into<SurjectionInput> + Copy,
+        S: Into<SurjectionInput> + Clone,
     {
         let spk = address.script_pubkey();
         let blinder = address
@@ -646,7 +665,7 @@ impl TxOut {
             .ok_or(ConfidentialTxOutError::NoBlindingKeyInAddress)?;
         let asset_bf = AssetBlindingFactor::new(rng);
         let value_bf = ValueBlindingFactor::new(rng);
-        let out_secrets = TxOutSecrets::new(asset, asset_bf, value, value_bf);
+        let out_secrets = TxOutSecrets::new(asset, asset_bf.clone(), value, value_bf.clone());
         #[allow(deprecated)]
         let ephemeral_sk = SecretKey::new(rng);
 
@@ -655,7 +674,7 @@ impl TxOut {
             secp,
             spk,
             blinder,
-            ephemeral_sk,
+            &ephemeral_sk,
             out_secrets,
             spent_utxo_secrets,
         )?;
@@ -677,27 +696,27 @@ impl TxOut {
         secp: &Secp256k1<C>,
         spk: Script,
         receiver_blinding_pk: secp256k1_zkp::PublicKey,
-        ephemeral_sk: SecretKey,
+        ephemeral_sk: &SecretKey,
         out_secrets: TxOutSecrets,
         spent_utxo_secrets: &[S],
     ) -> Result<Self, ConfidentialTxOutError>
     where
         R: RngCore + CryptoRng,
         C: Signing,
-        S: Into<SurjectionInput> + Copy,
+        S: Into<SurjectionInput> + Clone,
     {
         let exp_asset = Asset::Explicit(out_secrets.asset);
         let (out_asset, surjection_proof) =
-            exp_asset.blind(rng, secp, out_secrets.asset_bf, spent_utxo_secrets)?;
+            exp_asset.blind(rng, secp, &out_secrets.asset_bf, spent_utxo_secrets)?;
 
         let msg = RangeProofMessage::new(
             out_secrets.asset,
-            out_secrets.asset_bf,
+            out_secrets.asset_bf.clone(),
         );
         let exp_value = Value::Explicit(out_secrets.value);
         let (out_value, nonce, rangeproof) = exp_value.blind(
             secp,
-            out_secrets.value_bf,
+            &out_secrets.value_bf,
             receiver_blinding_pk,
             ephemeral_sk,
             &spk,
@@ -736,7 +755,7 @@ impl TxOut {
     where
         R: RngCore + CryptoRng,
         C: Signing,
-        S: Into<SurjectionInput> + Copy,
+        S: Into<SurjectionInput> + Clone,
     {
         let (txout, abf, vbf, ephemeral_sk) = Self::new_not_last_confidential(
             rng,
@@ -828,8 +847,8 @@ impl TxOut {
             spk,
             blinder,
             asset,
-            ephemeral_sk,
-            out_abf,
+            &ephemeral_sk,
+            &out_abf,
             spent_utxo_secrets,
             output_secrets,
         )?;
@@ -846,8 +865,8 @@ impl TxOut {
         spk: Script,
         blinder: secp256k1_zkp::PublicKey,
         asset: AssetId,
-        ephemeral_sk: SecretKey,
-        out_abf: AssetBlindingFactor,
+        ephemeral_sk: &SecretKey,
+        out_abf: &AssetBlindingFactor,
         spent_utxo_secrets: &[TxOutSecrets],
         output_secrets: &[&TxOutSecrets],
     ) -> Result<(Self, ValueBlindingFactor), ConfidentialTxOutError>
@@ -873,7 +892,7 @@ impl TxOut {
             &value_blind_inputs,
             &value_blind_outputs,
         );
-        let out_secrets = TxOutSecrets::new(asset, out_abf, value, out_vbf);
+        let out_secrets = TxOutSecrets::new(asset, out_abf.clone(), value, out_vbf.clone());
         let txout = TxOut::with_txout_secrets(
             rng,
             secp,
@@ -893,7 +912,7 @@ impl TxOut {
     pub fn unblind<C: Signing + Verification>(
         &self,
         secp: &Secp256k1<C>,
-        blinding_key: SecretKey,
+        blinding_key: &SecretKey,
     ) -> Result<TxOutSecrets, UnblindError> {
         let (Value::Confidential(commitment), Asset::Confidential(additional_generator)) = (self.value, self.asset) else {
             return Err(UnblindError::NotConfidential);
@@ -901,7 +920,7 @@ impl TxOut {
 
         let shared_secret = self
             .nonce
-            .shared_secret(&blinding_key)
+            .shared_secret(blinding_key)
             .ok_or(UnblindError::MissingNonce)?;
         let rangeproof = self
             .witness
@@ -912,7 +931,7 @@ impl TxOut {
         let (opening, _) = rangeproof.rewind(
             secp,
             commitment,
-            shared_secret,
+            &shared_secret,
             self.script_pubkey.as_bytes(),
             additional_generator,
         ).map_err(UnblindError::Rewind)?;
@@ -930,7 +949,7 @@ impl TxOut {
 
         Ok(TxOutSecrets {
             asset: *message.asset_id(),
-            asset_bf: *message.blinding_factor(),
+            asset_bf: message.blinding_factor().clone(),
             value,
             value_bf,
         })
@@ -983,10 +1002,10 @@ impl TxIn {
     pub fn blind_issuances_with_bfs<C: Signing>(
         &mut self,
         secp: &Secp256k1<C>,
-        issue_vbf: ValueBlindingFactor,
-        token_vbf: ValueBlindingFactor,
-        issue_sk: SecretKey,
-        token_sk: SecretKey,
+        issue_vbf: &ValueBlindingFactor,
+        token_vbf: &ValueBlindingFactor,
+        issue_sk: &SecretKey,
+        token_sk: &SecretKey,
     ) -> Result<(), BlindError> {
         if !self.has_issuance() {
             return Err(BlindError::NoIssuanceToBlind);
@@ -1048,7 +1067,7 @@ impl TxIn {
         let issue_sk = SecretKey::new(rng);
         #[allow(deprecated)]
         let token_sk = SecretKey::new(rng);
-        self.blind_issuances_with_bfs(secp, issue_vbf, token_vbf, issue_sk, token_sk)?;
+        self.blind_issuances_with_bfs(secp, &issue_vbf, &token_vbf, &issue_sk, &token_sk)?;
         Ok((issue_vbf, issue_sk, token_vbf, token_sk))
     }
 }
@@ -1339,7 +1358,7 @@ impl Transaction {
                 )?;
 
                 let location = CtLocation { input_index: i, ty: CtLocationType::Input};
-                blinds.insert(location, (abf, vbf, ephemeral_sk));
+                blinds.insert(location, (abf.clone(), vbf.clone(), ephemeral_sk));
                 out_secrets.push(TxOutSecrets::new(
                     out.asset.explicit().unwrap(),
                     abf,
@@ -1539,7 +1558,7 @@ mod tests {
             let pk = PublicKey::from_private_key(&PrivateKey::from_secp(sk));
             #[allow(deprecated)]
             let blinding_sk = SecretKey::new(&mut rng());
-            let blinding_pk = PublicKey::from_private_key(&PrivateKey::from_secp(blinding_sk));
+            let blinding_pk = PublicKey::from_private_key(&PrivateKey::from_secp(blinding_sk.clone()));
             (
                 Address::p2wpkh(&pk, Some(secp256k1_zkp::PublicKey::from_slice(&blinding_pk.serialize()).unwrap()), &AddressParams::ELEMENTS),
                 blinding_sk,
@@ -1574,7 +1593,7 @@ mod tests {
         )
         .unwrap();
 
-        let txout_secrets = txout.unblind(SECP256K1, blinding_sk).unwrap();
+        let txout_secrets = txout.unblind(SECP256K1, &blinding_sk).unwrap();
 
         assert_eq!(txout_secrets.asset, asset);
         assert_eq!(txout_secrets.value, value);
@@ -1584,13 +1603,13 @@ mod tests {
     fn blind_value_proof_test() {
         let id = AssetId::from_byte_array([1u8; 32]);
         let abf = AssetBlindingFactor::new(&mut rng());
-        let asset = confidential::Asset::new_confidential(SECP256K1, id, abf);
+        let asset = confidential::Asset::new_confidential(SECP256K1, id, &abf);
 
         let asset_gen = asset.commitment().unwrap();
         // Create a value commitment
         let explicit_val = 10;
         let vbf = ValueBlindingFactor::new(&mut rng());
-        let v = confidential::Value::new_confidential(SECP256K1, explicit_val, asset_gen, vbf).unwrap();
+        let v = confidential::Value::new_confidential(SECP256K1, explicit_val, asset_gen, &vbf).unwrap();
         let value_comm = v.commitment().unwrap();
         let proof = RangeProof::blind_value_proof(
             &mut rng(),
@@ -1598,7 +1617,7 @@ mod tests {
             explicit_val,
             value_comm,
             asset_gen,
-            vbf,
+            &vbf,
         )
         .unwrap();
 
@@ -1611,13 +1630,13 @@ mod tests {
         let asset = AssetId::LIQUID_BTC;
         let generator = Generator::new_unblinded(asset.into_tag());
         let zero = ValueBlindingFactor::zero();
-        assert!(Value::new_confidential(SECP256K1, 0, generator, zero).is_err());
+        assert!(Value::new_confidential(SECP256K1, 0, generator, &zero).is_err());
         assert!(Value::new_confidential_from_assetid(
             SECP256K1,
             0,
             asset,
-            zero,
-            AssetBlindingFactor::zero(),
+            &zero,
+            &AssetBlindingFactor::zero(),
         ).is_err());
 
         let message = RangeProofMessage::new(asset, AssetBlindingFactor::zero());
@@ -1625,8 +1644,8 @@ mod tests {
         let nonce = SecretKey::new(&mut rng());
         let result = Value::Explicit(0).blind_with_shared_secret(
             SECP256K1,
-            zero,
-            nonce,
+            &zero,
+            &nonce,
             &Script::default(),
             &message,
         );
@@ -1655,12 +1674,12 @@ mod tests {
     fn blind_asset_proof_test() {
         let id = AssetId::from_byte_array([1u8; 32]);
         let abf = AssetBlindingFactor::new(&mut rng());
-        let asset = confidential::Asset::new_confidential(SECP256K1, id, abf);
+        let asset = confidential::Asset::new_confidential(SECP256K1, id, &abf);
 
         let asset_comm = asset.commitment().unwrap();
         // Create the proof
         let proof =
-            SurjectionProof::blind_asset_proof(&mut rng(), SECP256K1, id, abf).unwrap();
+            SurjectionProof::blind_asset_proof(&mut rng(), SECP256K1, id, &abf).unwrap();
 
         let res = proof.blind_asset_proof_verify(SECP256K1, id, asset_comm);
         assert!(res);
@@ -1757,7 +1776,7 @@ mod tests {
             Err(VerificationError::TxOutError(0, TxOutError::UnExpectedNullAsset))
         );
         let asset_bf = AssetBlindingFactor::new(&mut rng());
-        let blinded_asset = Asset::new_confidential(SECP256K1, asset, asset_bf);
+        let blinded_asset = Asset::new_confidential(SECP256K1, asset, &asset_bf);
         assert_eq!(
             verify_with(0, TxOut { asset: blinded_asset, ..explicit(0, op_return.clone()) }),
             Err(VerificationError::SurjectionProofMissing(0))
@@ -1765,7 +1784,7 @@ mod tests {
 
         let vbf = ValueBlindingFactor::new(&mut rng());
         let blinded_value =
-            Value::new_confidential_from_assetid(SECP256K1, 90, asset, vbf, AssetBlindingFactor::zero()).unwrap();
+            Value::new_confidential_from_assetid(SECP256K1, 90, asset, &vbf, &AssetBlindingFactor::zero()).unwrap();
         let blinded_value_out = TxOut { value: blinded_value, ..explicit(90, spk.clone()) };
         assert_eq!(
             verify_with(1, blinded_value_out.clone()),
@@ -1782,17 +1801,17 @@ mod tests {
             90,
             comm,
             90,
-            vbf.into_inner(),
+            &vbf.0,
             &[],
             spk.as_bytes(),
-            nonce,
+            &nonce,
             -1,
             0,
             gen,
         )
         .unwrap();
         let surjection_proof =
-            SurjectionProof::blind_asset_proof(&mut rng(), SECP256K1, asset, asset_bf).unwrap();
+            SurjectionProof::blind_asset_proof(&mut rng(), SECP256K1, asset, &asset_bf).unwrap();
         let witness = |surjection_proof, rangeproof| TxOutWitness { surjection_proof, rangeproof };
         // The only input's asset is the domain, so `surjection_proof` is valid for `blinded_asset`.
         let zero_blinded_asset = |rangeproof| TxOut {

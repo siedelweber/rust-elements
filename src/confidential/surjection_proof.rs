@@ -6,7 +6,7 @@ use core::fmt;
 use std::io;
 
 use secp256k1_zkp::rand::{CryptoRng, RngCore};
-use secp256k1_zkp::{self, Generator, Secp256k1, Signing, Tweak, ZERO_TWEAK};
+use secp256k1_zkp::{self, Generator, Secp256k1, SecretTweak, Signing};
 #[cfg(feature = "serde")]
 use serde::{Deserializer, Serializer};
 
@@ -29,19 +29,19 @@ impl SurjectionProof {
         secp: &Secp256k1<C>,
         rng: &mut R,
         asset: AssetId,
-        asset_bf: AssetBlindingFactor,
+        asset_bf: &AssetBlindingFactor,
         inputs: S,
     ) -> Result<Self, secp256k1_zkp::Error>
     where
         R: RngCore + CryptoRng,
         C: Signing,
-        S: AsRef<[(Generator, secp256k1_zkp::Tag, Tweak)]>,
+        S: AsRef<[(Generator, secp256k1_zkp::Tag, SecretTweak)]>,
     {
         secp256k1_zkp::SurjectionProof::new(
             secp,
             rng,
             asset.into_tag(),
-            asset_bf.into_inner(),
+            &asset_bf.0,
             inputs.as_ref(),
         )
         .map(|inner| Self { inner: Some(Box::new(inner)) })
@@ -70,10 +70,11 @@ impl SurjectionProof {
         rng: &mut R,
         secp: &Secp256k1<C>,
         asset: AssetId,
-        abf: AssetBlindingFactor,
+        abf: &AssetBlindingFactor,
     ) -> Result<Self, secp256k1_zkp::Error> {
         let gen = Generator::new_unblinded(asset.into_tag());
-        Self::new(secp, rng, asset, abf, [(gen, asset.into_tag(), ZERO_TWEAK)])
+        let zero = SecretTweak::from_secret_bytes([0; 32]).expect("zero is valid");
+        Self::new(secp, rng, asset, abf, [(gen, asset.into_tag(), zero)])
     }
 
     /// Verifies a [`SurjectionProof`] proving that an asset matches an exact asset ID.

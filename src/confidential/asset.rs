@@ -7,7 +7,7 @@ use std::convert::TryInto;
 use std::io;
 
 use secp256k1_zkp::rand::Rng;
-use secp256k1_zkp::{self, Generator, Secp256k1, Signing, Tweak, ZERO_TWEAK};
+use secp256k1_zkp::{self, Generator, Secp256k1, SecretTweak, Signing};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -42,9 +42,9 @@ impl Asset {
     pub fn new_confidential<C: Signing>(
         _secp: &Secp256k1<C>,
         asset: AssetId,
-        bf: BlindingFactor,
+        bf: &BlindingFactor,
     ) -> Self {
-        Self::Confidential(ConfInner::new_blinded(asset.into_tag(), bf.into_inner()))
+        Self::Confidential(ConfInner::new_blinded(asset.into_tag(), &bf.0))
     }
 
     /// Serialized length, in bytes
@@ -224,12 +224,18 @@ impl<'de> Deserialize<'de> for Asset {
 }
 
 /// Blinding factor used for asset commitments.
-#[derive(Copy, Clone, Eq, PartialEq, PartialOrd, Ord, Hash)]
-pub struct BlindingFactor(pub(crate) Tweak);
+#[derive(Clone, Eq, PartialEq)]
+pub struct BlindingFactor(pub(crate) SecretTweak);
+
+impl fmt::Debug for BlindingFactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AssetBlindingFactor(<redacted>)")
+    }
+}
 
 impl BlindingFactor {
     /// Generate random asset blinding factor.
-    pub fn new<R: Rng>(rng: &mut R) -> Self { Self(Tweak::new(rng)) }
+    pub fn new<R: Rng>(rng: &mut R) -> Self { Self(SecretTweak::new(rng)) }
 
     /// Parse a blinding factor from a 64-character hex string.
     #[deprecated(since = "0.27.0", note = "use s.parse() instead")]
@@ -237,31 +243,31 @@ impl BlindingFactor {
 
     /// Create from bytes.
     pub fn from_byte_array(bytes: [u8; 32]) -> Result<Self, secp256k1_zkp::Error> {
-        Ok(Self(Tweak::from_byte_array(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
+        Ok(Self(SecretTweak::from_secret_bytes(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
     }
 
     /// Create from bytes.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, secp256k1_zkp::Error> {
         let bytes = bytes.try_into().map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?;
-        Ok(Self(Tweak::from_byte_array(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
+        Ok(Self(SecretTweak::from_secret_bytes(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
     }
 
     /// Returns the inner value.
-    pub fn into_inner(self) -> Tweak { self.0 }
+    pub fn into_inner(self) -> SecretTweak { self.0 }
+
+    /// Explicitly exports the blinding factor bytes.
+    pub fn to_secret_bytes(&self) -> [u8; 32] { self.0.to_secret_bytes() }
+
+    /// Explicitly exports the blinding factor as a hex string.
+    pub fn to_hex_string(&self) -> String {
+        use hex::DisplayHex as _;
+        let mut bytes = self.to_secret_bytes();
+        bytes.reverse();
+        bytes.to_lower_hex_string()
+    }
 
     /// Get a unblinded/zero `AssetBlinding` factor
-    pub fn zero() -> Self { Self(ZERO_TWEAK) }
-}
-
-impl core::borrow::Borrow<[u8]> for BlindingFactor {
-    fn borrow(&self) -> &[u8] { &self.0[..] }
-}
-
-hex::impl_fmt_traits! {
-    #[display_backward(true)]
-    impl fmt_traits for BlindingFactor {
-        const LENGTH: usize = 32;
-    }
+    pub fn zero() -> Self { Self(SecretTweak::from_secret_bytes([0; 32]).expect("zero is valid")) }
 }
 
 impl str::FromStr for BlindingFactor {
@@ -271,7 +277,7 @@ impl str::FromStr for BlindingFactor {
         let mut slice: [u8; 32] = hex::decode_to_array(s)?;
         slice.reverse();
 
-        let inner = Tweak::from_byte_array(slice)?;
+        let inner = SecretTweak::from_secret_bytes(slice)?;
         Ok(Self(inner))
     }
 }
@@ -280,9 +286,9 @@ impl str::FromStr for BlindingFactor {
 impl Serialize for BlindingFactor {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         if s.is_human_readable() {
-            s.collect_str(&self)
+            s.serialize_str(&self.to_hex_string())
         } else {
-            s.serialize_bytes(&self.0[..])
+            s.serialize_bytes(&self.to_secret_bytes())
         }
     }
 }
@@ -338,7 +344,7 @@ impl<'de> Deserialize<'de> for BlindingFactor {
 
                     match <[u8; 32]>::try_from(v) {
                         Ok(ret) => {
-                            let inner = Tweak::from_byte_array(ret).map_err(E::custom)?;
+                            let inner = SecretTweak::from_secret_bytes(ret).map_err(E::custom)?;
                             Ok(BlindingFactor(inner))
                         }
                         Err(_) => Err(E::invalid_length(v.len(), &stringify!($len))),

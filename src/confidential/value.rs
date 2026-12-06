@@ -10,7 +10,7 @@ use std::io;
 use secp256k1_zkp::rand::Rng;
 use secp256k1_zkp::{
     self, compute_adaptive_blinding_factor, CommitmentSecrets, Generator, PedersenCommitment,
-    Secp256k1, SecretKey, Signing, Tweak, ZERO_TWEAK,
+    Secp256k1, SecretKey, SecretTweak, Signing,
 };
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -52,9 +52,9 @@ impl Value {
         _secp: &Secp256k1<C>,
         value: u64,
         asset: Generator,
-        bf: BlindingFactor,
+        bf: &BlindingFactor,
     ) -> Result<Self, secp256k1_zkp::PedersenCommitmentError> {
-        Ok(Self::Confidential(ConfInner::new(value, bf.0, asset)?))
+        Ok(Self::Confidential(ConfInner::new(value, &bf.0, asset)?))
     }
 
     /// Create value commitment from assetID, asset blinding factor,
@@ -67,11 +67,11 @@ impl Value {
         _secp: &Secp256k1<C>,
         value: u64,
         asset: AssetId,
-        v_bf: BlindingFactor,
-        a_bf: AssetBlindingFactor,
+        v_bf: &BlindingFactor,
+        a_bf: &AssetBlindingFactor,
     ) -> Result<Self, secp256k1_zkp::PedersenCommitmentError> {
-        let generator = Generator::new_blinded(asset.into_tag(), a_bf.0);
-        let comm = ConfInner::new(value, v_bf.0, generator)?;
+        let generator = Generator::new_blinded(asset.into_tag(), &a_bf.0);
+        let comm = ConfInner::new(value, &v_bf.0, generator)?;
 
         Ok(Self::Confidential(comm))
     }
@@ -235,12 +235,18 @@ impl<'de> Deserialize<'de> for Value {
 }
 
 /// Blinding factor used for value commitments.
-#[derive(Copy, Clone, Eq, PartialEq, PartialOrd, Ord, Hash)]
-pub struct BlindingFactor(pub(crate) Tweak);
+#[derive(Clone, Eq, PartialEq)]
+pub struct BlindingFactor(pub(crate) SecretTweak);
+
+impl fmt::Debug for BlindingFactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ValueBlindingFactor(<redacted>)")
+    }
+}
 
 impl BlindingFactor {
     /// Generate random value blinding factor.
-    pub fn new<R: Rng>(rng: &mut R) -> Self { Self(Tweak::new(rng)) }
+    pub fn new<R: Rng>(rng: &mut R) -> Self { Self(SecretTweak::new(rng)) }
 
     /// Parse a blinding factor from a 64-character hex string.
     #[deprecated(since = "0.27.0", note = "use s.parse() instead")]
@@ -250,7 +256,7 @@ impl BlindingFactor {
     pub fn last<C: Signing>(
         _secp: &Secp256k1<C>,
         value: u64,
-        abf: AssetBlindingFactor,
+        abf: &AssetBlindingFactor,
         inputs: &[(u64, AssetBlindingFactor, Self)],
         outputs: &[(u64, AssetBlindingFactor, Self)],
     ) -> Self {
@@ -258,51 +264,62 @@ impl BlindingFactor {
             .iter()
             .map(|(value, abf, vbf)| CommitmentSecrets {
                 value: *value,
-                value_blinding_factor: vbf.0,
-                generator_blinding_factor: abf.into_inner(),
+                value_blinding_factor: vbf.0.clone(),
+                generator_blinding_factor: abf.0.clone(),
             })
             .collect::<Vec<_>>();
         let set_b = outputs
             .iter()
             .map(|(value, abf, vbf)| CommitmentSecrets {
                 value: *value,
-                value_blinding_factor: vbf.0,
-                generator_blinding_factor: abf.into_inner(),
+                value_blinding_factor: vbf.0.clone(),
+                generator_blinding_factor: abf.0.clone(),
             })
             .collect::<Vec<_>>();
 
-        Self(compute_adaptive_blinding_factor(value, abf.0, &set_a, &set_b))
+        Self(compute_adaptive_blinding_factor(value, &abf.0, &set_a, &set_b))
     }
 
     /// Create from bytes.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, secp256k1_zkp::Error> {
         let bytes = bytes.try_into().map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?;
-        Ok(Self(Tweak::from_byte_array(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
+        Ok(Self(SecretTweak::from_secret_bytes(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
     }
 
     /// Returns the inner value.
-    pub fn into_inner(self) -> Tweak { self.0 }
+    pub fn into_inner(self) -> SecretTweak { self.0 }
+
+    /// Explicitly exports the blinding factor bytes.
+    pub fn to_secret_bytes(&self) -> [u8; 32] { self.0.to_secret_bytes() }
+
+    /// Explicitly exports the blinding factor as a hex string.
+    pub fn to_hex_string(&self) -> String {
+        use hex::DisplayHex as _;
+        let mut bytes = self.to_secret_bytes();
+        bytes.reverse();
+        bytes.to_lower_hex_string()
+    }
 
     /// Get a unblinded/zero `AssetBlinding` factor
-    pub fn zero() -> Self { Self(ZERO_TWEAK) }
+    pub fn zero() -> Self { Self(SecretTweak::from_secret_bytes([0; 32]).expect("zero is valid")) }
 }
 
 impl AddAssign for BlindingFactor {
     fn add_assign(&mut self, other: Self) {
-        if self.0.as_ref() == &[0u8; 32] {
+        if self.to_secret_bytes() == [0u8; 32] {
             *self = other;
-        } else if other.0.as_ref() == &[0u8; 32] {
+        } else if other.to_secret_bytes() == [0u8; 32] {
             // nothing to do
         } else {
             // Since libsecp does not expose low level APIs
             // for scalar arethematic, we need to abuse secret key
             // operations for this
-            let sk2 = SecretKey::from_secret_bytes(self.into_inner().to_byte_array()).expect("Valid key");
-            let sk = SecretKey::from_secret_bytes(other.into_inner().to_byte_array()).expect("Valid key");
+            let sk2 = SecretKey::from_secret_bytes(self.to_secret_bytes()).expect("Valid key");
+            let sk = SecretKey::from_secret_bytes(other.to_secret_bytes()).expect("Valid key");
             // The only reason that secret key addition can fail
             // is when the keys add up to zero since we have already checked
             // keys are in valid secret keys
-            match sk.add_tweak(&sk2.into()) {
+            match sk.add_secret_tweak(&sk2) {
                 Ok(sk_tweaked) =>
                     *self = Self::from_slice(&sk_tweaked.to_secret_bytes()).expect("Valid Tweak"),
                 Err(_) => *self = Self::zero(),
@@ -315,25 +332,15 @@ impl Neg for BlindingFactor {
     type Output = Self;
 
     fn neg(self) -> Self::Output {
-        if self.0.as_ref() == &[0u8; 32] {
+        if self.to_secret_bytes() == [0u8; 32] {
             self
         } else {
-            let sk = SecretKey::from_secret_bytes(self.into_inner().to_byte_array()).expect("Valid key").negate();
+            let sk = SecretKey::from_secret_bytes(self.to_secret_bytes()).expect("Valid key").negate();
             Self::from_slice(&sk.to_secret_bytes()).expect("Valid Tweak")
         }
     }
 }
 
-impl core::borrow::Borrow<[u8]> for BlindingFactor {
-    fn borrow(&self) -> &[u8] { &self.0[..] }
-}
-
-hex::impl_fmt_traits! {
-    #[display_backward(true)]
-    impl fmt_traits for BlindingFactor {
-        const LENGTH: usize = 32;
-    }
-}
 
 impl str::FromStr for BlindingFactor {
     type Err = encode::Error;
@@ -342,7 +349,7 @@ impl str::FromStr for BlindingFactor {
         let mut slice: [u8; 32] = hex::decode_to_array(s)?;
         slice.reverse();
 
-        let inner = Tweak::from_byte_array(slice)?;
+        let inner = SecretTweak::from_secret_bytes(slice)?;
         Ok(Self(inner))
     }
 }
@@ -351,9 +358,9 @@ impl str::FromStr for BlindingFactor {
 impl Serialize for BlindingFactor {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         if s.is_human_readable() {
-            s.collect_str(&self)
+            s.serialize_str(&self.to_hex_string())
         } else {
-            s.serialize_bytes(&self.0[..])
+            s.serialize_bytes(&self.to_secret_bytes())
         }
     }
 }
@@ -409,7 +416,7 @@ impl<'de> Deserialize<'de> for BlindingFactor {
 
                     match <[u8; 32]>::try_from(v) {
                         Ok(ret) => {
-                            let inner = Tweak::from_byte_array(ret).map_err(E::custom)?;
+                            let inner = SecretTweak::from_secret_bytes(ret).map_err(E::custom)?;
                             Ok(BlindingFactor(inner))
                         }
                         Err(_) => Err(E::invalid_length(v.len(), &stringify!($len))),

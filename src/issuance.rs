@@ -158,8 +158,8 @@ impl AssetBlindingNonce {
     /// be considered secret data, while blinding nonces are public (they are encoded on
     /// the blockchain). So callers of this function should be sure that this is a blinding
     /// factor that they intend to reveal.)
-    pub fn from_blinding_factor(bf: AssetBlindingFactor) -> Self {
-        Self(*bf.into_inner().as_ref())
+    pub fn from_blinding_factor(bf: &AssetBlindingFactor) -> Self {
+        Self(bf.to_secret_bytes())
     }
 }
 

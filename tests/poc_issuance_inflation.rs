@@ -114,10 +114,10 @@ fn blinded_issuance_amount_still_verifies() {
     input
         .blind_issuances_with_bfs(
             &secp,
-            ValueBlindingFactor::zero(),
-            ValueBlindingFactor::zero(),
-            issue_sk,
-            token_sk,
+            &ValueBlindingFactor::zero(),
+            &ValueBlindingFactor::zero(),
+            &issue_sk,
+            &token_sk,
         )
         .unwrap();
     assert!(input.asset_issuance.amount.is_confidential());

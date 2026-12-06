@@ -7,7 +7,7 @@ use core::fmt;
 use std::io;
 
 use secp256k1_zkp::rand::{CryptoRng, RngCore};
-use secp256k1_zkp::{self, Generator, PedersenCommitment, Secp256k1, SecretKey, Signing, Tweak};
+use secp256k1_zkp::{self, Generator, PedersenCommitment, Secp256k1, SecretKey, SecretTweak, Signing};
 #[cfg(feature = "serde")]
 use serde::{Deserializer, Serializer};
 
@@ -32,10 +32,10 @@ impl RangeProof {
         min_value: u64,
         commitment: PedersenCommitment,
         value: u64,
-        commitment_blinding: Tweak,
+        commitment_blinding: &SecretTweak,
         message: &[u8],
         additional_commitment: &[u8],
-        sk: SecretKey,
+        sk: &SecretKey,
         exp: i32,
         min_bits: u8,
         additional_generator: Generator,
@@ -73,7 +73,7 @@ impl RangeProof {
         explicit_val: u64,
         value_commit: PedersenCommitment,
         asset_gen: Generator,
-        vbf: ValueBlindingFactor,
+        vbf: &ValueBlindingFactor,
     ) -> Result<Self, secp256k1_zkp::Error> {
         #[allow(deprecated)]
         let nonce = SecretKey::new(rng);
@@ -82,10 +82,10 @@ impl RangeProof {
             explicit_val,     // min_value
             value_commit,     // value_commit
             explicit_val,     // value
-            vbf.into_inner(), // blinding factor
+            &vbf.0, // blinding factor
             &[],              // message
             &[],              // add commitment
-            nonce,
+            &nonce,
             -1,        // exp
             0,         // min bits
             asset_gen, // additional gen

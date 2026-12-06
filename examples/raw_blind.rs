@@ -173,8 +173,8 @@ fn main() {
     // Add outputs
     // Send 5_000 worth of asset units to new address
     let inputs = [
-        (SurjectionInput::from_txout_secrets(btc_txout_secrets.sec)),
-        (SurjectionInput::from_txout_secrets(asset_txout_secrets.sec)),
+        (SurjectionInput::from_txout_secrets(btc_txout_secrets.sec.clone())),
+        (SurjectionInput::from_txout_secrets(asset_txout_secrets.sec.clone())),
     ];
 
     let dest_wsh =
@@ -259,8 +259,8 @@ fn main() {
 
     // For the last output we require all secrets.
     let inputs = [
-        btc_txout_secrets.sec,
-        asset_txout_secrets.sec,
+        btc_txout_secrets.sec.clone(),
+        asset_txout_secrets.sec.clone(),
     ];
     let (btc_change_txout, _abf, _vbf, _) = TxOut::new_last_confidential(
         &mut rng,

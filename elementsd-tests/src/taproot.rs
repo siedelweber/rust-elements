@@ -117,7 +117,7 @@ fn funded_tap_txout(
     // If txout was blinded, try to unblind it
     let out = &tx.output[prevout.vout as usize];
     let txout_secrets = if blind {
-        out.unblind(secp, blind_sk.unwrap()).unwrap()
+        out.unblind(secp, blind_sk.as_ref().unwrap()).unwrap()
     } else {
         TxOutSecrets {
             asset: out.asset.explicit().unwrap(),
