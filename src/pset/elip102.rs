@@ -33,7 +33,7 @@ fn prop_key(keytype: u8) -> ProprietaryKey {
 /// ELIP0102 `LiquiDEX` extensions
 impl Input {
     /// Set Asset Blinding Factor
-    pub fn set_abf(&mut self, abf: AssetBlindingFactor) {
+    pub fn set_abf(&mut self, abf: &AssetBlindingFactor) {
         let key = prop_key(PSBT_ELEMENTS_LIQUIDEX_IN_ABF);
         self.proprietary.insert(key, abf.serialize());
     }
@@ -50,7 +50,7 @@ impl Input {
 /// ELIP0102 `LiquiDEX` extensions
 impl Output {
     /// Set Asset Blinding Factor
-    pub fn set_abf(&mut self, abf: AssetBlindingFactor) {
+    pub fn set_abf(&mut self, abf: &AssetBlindingFactor) {
         let key = prop_key(PSBT_ELEMENTS_LIQUIDEX_OUT_ABF);
         self.proprietary.insert(key, abf.serialize());
     }
@@ -97,7 +97,7 @@ mod test {
 
         let mut input = Input::default();
         assert!(input.get_abf().is_none());
-        input.set_abf(abf.clone());
+        input.set_abf(&abf);
         assert_eq!(input.get_abf().unwrap().unwrap(), abf);
         let input_hex = serialize_hex(&input);
         assert!(input_hex.contains(ELIP0102_IDENTIFIER));
@@ -105,7 +105,7 @@ mod test {
 
         let mut output = Output::default();
         assert!(output.get_abf().is_none());
-        output.set_abf(abf.clone());
+        output.set_abf(&abf);
         assert_eq!(output.get_abf().unwrap().unwrap(), abf);
         let output_hex = serialize_hex(&output);
         assert!(output_hex.contains(ELIP0102_IDENTIFIER));
@@ -120,14 +120,14 @@ mod test {
         let abf = AssetBlindingFactor::from_slice(&[3; 32]).unwrap();
         let mut pset = PartiallySignedTransaction::new_v2();
         let mut input = Input::default();
-        input.set_abf(abf.clone());
+        input.set_abf(&abf);
         pset.add_input(input);
         let mut output = Output {
             amount: Some(1),
             asset: Some(AssetId::from_byte_array([9; 32])),
             ..Default::default()
         };
-        output.set_abf(abf.clone());
+        output.set_abf(&abf);
         pset.add_output(output);
 
         // Serialize and deserialize

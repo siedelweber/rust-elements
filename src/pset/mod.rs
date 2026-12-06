@@ -592,7 +592,10 @@ impl PartiallySignedTransaction {
         // BUG in pset
         // Bug in Pset, scalars can be the same value, but there is no place
         // in pset to place them as it would break the uniqueness constraint.
-        self.global.scalars.push(secp256k1_zkp::Tweak::from_byte_array(vbf2.to_secret_bytes()).expect("valid scalar"));
+        let mut scalar_bytes = vbf2.to_secret_bytes();
+        let scalar = secp256k1_zkp::Tweak::from_byte_array(scalar_bytes).expect("valid scalar");
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut scalar_bytes, [0u8; 32]);
+        self.global.scalars.push(scalar);
         Ok(ret)
     }
 

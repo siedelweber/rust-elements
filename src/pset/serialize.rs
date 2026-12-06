@@ -114,15 +114,20 @@ impl Deserialize for VarInt {
 
 impl Serialize for AssetBlindingFactor {
     fn serialize(&self) -> Vec<u8> {
-        encode::serialize(&self.to_secret_bytes())
+        let mut bytes = self.to_secret_bytes();
+        let result = encode::serialize(&bytes);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
+        result
     }
 }
 
 impl Deserialize for AssetBlindingFactor {
     fn deserialize(bytes: &[u8]) -> Result<Self, encode::Error> {
-        let x = deserialize::<[u8; 32]>(bytes)?;
-        AssetBlindingFactor::from_slice(&x)
-            .map_err(|_| encode::Error::ParseFailed("invalid AssetBlindingFactor"))
+        let mut x = deserialize::<[u8; 32]>(bytes)?;
+        let result = AssetBlindingFactor::from_slice(&x)
+            .map_err(|_| encode::Error::ParseFailed("invalid AssetBlindingFactor"));
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut x, [0u8; 32]);
+        result
     }
 }
 

@@ -142,7 +142,7 @@ impl TapTweak for UntweakedKeypair {
 impl TweakedPublicKey {
     /// Returns the [`TweakedPublicKey`] for `keypair`.
     #[inline]
-    pub fn from_keypair(keypair: TweakedKeypair) -> Self {
+    pub fn from_keypair(keypair: &TweakedKeypair) -> Self {
         let (xonly, _parity) = keypair.0.x_only_public_key();
         TweakedPublicKey(xonly)
     }
@@ -205,7 +205,7 @@ impl From<TweakedKeypair> for Keypair {
 impl From<TweakedKeypair> for TweakedPublicKey {
     #[inline]
     fn from(pair: TweakedKeypair) -> Self {
-        TweakedPublicKey::from_keypair(pair)
+        TweakedPublicKey::from_keypair(&pair)
     }
 }
 

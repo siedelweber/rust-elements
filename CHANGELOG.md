@@ -1,3 +1,31 @@
+# Unreleased
+
+* Build against the updated secp256k1, secp256k1-zkp and bitcoin forks, whose secret keys and
+  blinding factors are owned values that erase themselves when dropped.
+* `AssetBlindingFactor` and `ValueBlindingFactor` hold a `secp256k1_zkp::SecretTweak`. They keep
+  constant-time equality but no longer implement `Copy`, `Hash`, ordering, `Display`, the hex
+  formatting traits or `Borrow<[u8]>`, and `into_inner` returns `SecretTweak`. Use
+  `to_secret_bytes` for the bytes and `to_hex_string` for the text `Display` printed. Parsing,
+  serde and the PSET encoding are unchanged.
+* `TxOutSecrets` and `SurjectionInput` no longer implement `Copy` or `Hash`, `RangeProofMessage`
+  no longer implements `Hash` or ordering, and `TweakedKeypair` no longer implements `Copy`; clone
+  a value that must be kept. Their `Debug` output, like the blinding factors', is constant.
+* Functions that read a secret key, blinding factor, output secret or tweaked keypair without
+  keeping it take a reference: `Asset::new_confidential`, `Value::new_confidential`,
+  `Value::new_confidential_from_assetid`, `Asset::blind`, `Value::blind`,
+  `Value::blind_with_shared_secret`, `RangeProof::new`, `RangeProof::blind_value_proof`,
+  `SurjectionProof::new`, `SurjectionProof::blind_asset_proof`, `ValueBlindingFactor::last`,
+  `Nonce::with_ephemeral_sk`, `TxOut::with_txout_secrets`, `TxOut::with_secrets_last`,
+  `TxOut::unblind`, `TxIn::blind_issuances_with_bfs`, `AssetBlindingNonce::from_blinding_factor`,
+  the ELIP-102 `set_abf` methods and `TweakedPublicKey::from_keypair`. The blinding helpers'
+  surjection inputs must be `Clone` instead of `Copy`, and `SurjectionProof::new`'s domain,
+  `TxOutSecrets::surjection_inputs` and `SurjectionInput::surjection_target` carry `SecretTweak`
+  instead of `Tweak`.
+* `RangeProofMessageError::ExplicitAssetNonzeroBf` keeps its field, but its `Display` no longer
+  prints the blinding factor.
+* Blinding factor parsing and encoding, range-proof messages, nonce shared secrets and the
+  message `TxOut::unblind` rewinds erase their local buffers after use.
+
 # 0.27.0 - 2026-07-28
 
 This release updates several dependencies. It attempts to minimize API breakage beyond updating

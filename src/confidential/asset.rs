@@ -224,6 +224,13 @@ impl<'de> Deserialize<'de> for Asset {
 }
 
 /// Blinding factor used for asset commitments.
+///
+/// Text export is explicit through [`Self::to_hex_string`].
+///
+/// ```compile_fail
+/// let factor = elements::confidential::AssetBlindingFactor::zero();
+/// let _ = format!("{}", factor);
+/// ```
 #[derive(Clone, Eq, PartialEq)]
 pub struct BlindingFactor(pub(crate) SecretTweak);
 
@@ -242,14 +249,20 @@ impl BlindingFactor {
     pub fn from_hex(s: &str) -> Result<Self, encode::Error> { s.parse() }
 
     /// Create from bytes.
-    pub fn from_byte_array(bytes: [u8; 32]) -> Result<Self, secp256k1_zkp::Error> {
-        Ok(Self(SecretTweak::from_secret_bytes(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
+    pub fn from_byte_array(mut bytes: [u8; 32]) -> Result<Self, secp256k1_zkp::Error> {
+        let result = SecretTweak::from_secret_bytes(bytes)
+            .map(Self)
+            .map_err(|_| secp256k1_zkp::Error::InvalidSecretKey);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
+        result
     }
 
     /// Create from bytes.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, secp256k1_zkp::Error> {
-        let bytes = bytes.try_into().map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?;
-        Ok(Self(SecretTweak::from_secret_bytes(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
+        let mut bytes = bytes.try_into().map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?;
+        let result = Self::from_byte_array(bytes);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
+        result
     }
 
     /// Returns the inner value.
@@ -263,7 +276,9 @@ impl BlindingFactor {
         use hex::DisplayHex as _;
         let mut bytes = self.to_secret_bytes();
         bytes.reverse();
-        bytes.to_lower_hex_string()
+        let text = bytes.to_lower_hex_string();
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
+        text
     }
 
     /// Get a unblinded/zero `AssetBlinding` factor
@@ -277,8 +292,9 @@ impl str::FromStr for BlindingFactor {
         let mut slice: [u8; 32] = hex::decode_to_array(s)?;
         slice.reverse();
 
-        let inner = SecretTweak::from_secret_bytes(slice)?;
-        Ok(Self(inner))
+        let result = SecretTweak::from_secret_bytes(slice).map(Self).map_err(encode::Error::from);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut slice, [0u8; 32]);
+        result
     }
 }
 
@@ -288,7 +304,10 @@ impl Serialize for BlindingFactor {
         if s.is_human_readable() {
             s.serialize_str(&self.to_hex_string())
         } else {
-            s.serialize_bytes(&self.to_secret_bytes())
+            let mut bytes = self.to_secret_bytes();
+            let result = s.serialize_bytes(&bytes);
+            secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
+            result
         }
     }
 }
@@ -343,9 +362,12 @@ impl<'de> Deserialize<'de> for BlindingFactor {
                     use core::convert::TryFrom;
 
                     match <[u8; 32]>::try_from(v) {
-                        Ok(ret) => {
-                            let inner = SecretTweak::from_secret_bytes(ret).map_err(E::custom)?;
-                            Ok(BlindingFactor(inner))
+                        Ok(mut ret) => {
+                            let result = SecretTweak::from_secret_bytes(ret)
+                                .map(BlindingFactor)
+                                .map_err(E::custom);
+                            secp256k1_zkp::ffi::non_secure_erase_impl(&mut ret, [0u8; 32]);
+                            result
                         }
                         Err(_) => Err(E::invalid_length(v.len(), &stringify!($len))),
                     }

@@ -73,19 +73,18 @@ impl Nonce {
 
     /// Create the shared secret.
     fn make_shared_secret(pk: &ConfInner, sk: &SecretKey) -> SecretKey {
-        let xy = secp256k1_zkp::ecdh::shared_secret_point(pk, sk);
-        let shared_secret = {
-            // Yes, what follows is the compressed representation of a Bitcoin public key.
-            // However, this is more by accident then by design, see here: https://github.com/rust-bitcoin/rust-secp256k1/pull/255#issuecomment-744146282
-
-            let mut dh_secret = [0u8; CONFIDENTIAL_LEN];
-            dh_secret[0] = if xy.last().unwrap() % 2 == 0 { CONF_PREFIX_1 } else { CONF_PREFIX_2 };
-            dh_secret[1..].copy_from_slice(&xy[0..32]);
-
-            sha256d::Hash::hash(&dh_secret).to_byte_array()
-        };
-
-        SecretKey::from_secret_bytes(shared_secret).expect("derived secret key is valid")
+        let mut xy = secp256k1_zkp::ecdh::shared_secret_point(pk, sk);
+        // Yes, what follows is the compressed representation of a Bitcoin public key.
+        // However, this is more by accident then by design, see here: https://github.com/rust-bitcoin/rust-secp256k1/pull/255#issuecomment-744146282
+        let mut dh_secret = [0u8; CONFIDENTIAL_LEN];
+        dh_secret[0] = if xy.last().unwrap() % 2 == 0 { CONF_PREFIX_1 } else { CONF_PREFIX_2 };
+        dh_secret[1..].copy_from_slice(&xy[0..32]);
+        let mut shared_secret = sha256d::Hash::hash(&dh_secret).to_byte_array();
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut dh_secret, [0u8; CONFIDENTIAL_LEN]);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut xy, [0u8; 64]);
+        let secret = SecretKey::from_secret_bytes(shared_secret);
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut shared_secret, [0u8; 32]);
+        secret.expect("derived secret key is valid")
     }
 
     /// Serialized length, in bytes

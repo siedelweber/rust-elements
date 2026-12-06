@@ -254,50 +254,56 @@ mod range_proof_message {
         /// Parses a message from bytes
         pub fn from_byte_array<C: Signing>(
             secp: &Secp256k1<C>,
-            inner: [u8; 64],
+            mut inner: [u8; 64],
             expected_asset: &Asset,
         ) -> Result<Self, RangeProofMessageError> {
-            let (asset_id, asset_bf) = inner.split_array::<32, 32>();
-            let ret = Self {
-                asset_id: AssetId::from_byte_array(*asset_id),
-                asset_bf: AssetBlindingFactor::from_byte_array(*asset_bf)
-                    .map_err(RangeProofMessageError::BlindingFactorOutOfRange)?,
-            };
+            let result = (|| {
+                let (asset_id, asset_bf) = inner.split_array::<32, 32>();
+                let ret = Self {
+                    asset_id: AssetId::from_byte_array(*asset_id),
+                    asset_bf: AssetBlindingFactor::from_byte_array(*asset_bf)
+                        .map_err(RangeProofMessageError::BlindingFactorOutOfRange)?,
+                };
 
-            match expected_asset {
-                Asset::Null => return Err(RangeProofMessageError::NullExpectedAsset),
-                Asset::Explicit(asset_id) => {
-                    if ret.asset_id != *asset_id {
-                        return Err(RangeProofMessageError::ExplicitAssetMismatch {
-                            in_txout: *asset_id,
-                            in_message: ret.asset_id,
-                        })
+                match expected_asset {
+                    Asset::Null => return Err(RangeProofMessageError::NullExpectedAsset),
+                    Asset::Explicit(asset_id) => {
+                        if ret.asset_id != *asset_id {
+                            return Err(RangeProofMessageError::ExplicitAssetMismatch {
+                                in_txout: *asset_id,
+                                in_message: ret.asset_id,
+                            });
+                        }
+                        if ret.asset_bf != AssetBlindingFactor::zero() {
+                            return Err(RangeProofMessageError::ExplicitAssetNonzeroBf {
+                                blinding_factor: ret.asset_bf,
+                            });
+                        }
                     }
-                    if ret.asset_bf != AssetBlindingFactor::zero() {
-                        return Err(RangeProofMessageError::ExplicitAssetNonzeroBf {
-                            blinding_factor: ret.asset_bf,
-                        });
+                    Asset::Confidential(commitment) => {
+                        let ret_commitment = ret.commitment(secp);
+                        if ret_commitment != *commitment {
+                            return Err(RangeProofMessageError::ConfidentialAssetMismatch {
+                                in_txout: *commitment,
+                                in_message: ret_commitment,
+                            });
+                        }
                     }
                 }
-                Asset::Confidential(commitment) => {
-                    let ret_commitment = ret.commitment(secp);
-                    if ret_commitment != *commitment {
-                        return Err(RangeProofMessageError::ConfidentialAssetMismatch {
-                            in_txout: *commitment,
-                            in_message: ret_commitment,
-                        })
-                    }
-                }
-            }
-            
-            Ok(ret)
+
+                Ok(ret)
+            })();
+            secp256k1_zkp::ffi::non_secure_erase_impl(&mut inner, [0u8; 64]);
+            result
         }
         
         /// Converts the message to bytes
         pub fn to_byte_array(&self) -> [u8; 64] {
             let mut message = [0u8; 64];
             message[..32].copy_from_slice(self.asset_id.into_tag().as_ref());
-            message[32..].copy_from_slice(&self.asset_bf.to_secret_bytes());
+            let mut factor = self.asset_bf.to_secret_bytes();
+            message[32..].copy_from_slice(&factor);
+            secp256k1_zkp::ffi::non_secure_erase_impl(&mut factor, [0u8; 32]);
             message
         }
     }
@@ -608,19 +614,22 @@ impl Value {
         let value_commitment = Value::new_confidential(secp, value, out_asset_commitment, vbf)
             .map_err(|_| ConfidentialTxOutError::InvalidValueCommitment)?;
 
+        let mut message = msg.to_byte_array();
         let rangeproof = RangeProof::new(
             secp,
             TxOut::RANGEPROOF_MIN_VALUE,
             value_commitment.commitment().expect("confidential value"),
             value,
             &vbf.0,
-            &msg.to_byte_array(),
+            &message,
             spk.as_bytes(),
             shared_secret,
             TxOut::RANGEPROOF_EXP_SHIFT,
             TxOut::RANGEPROOF_MIN_PRIV_BITS,
             out_asset_commitment,
-        )?;
+        );
+        secp256k1_zkp::ffi::non_secure_erase_impl(&mut message, [0u8; 64]);
+        let rangeproof = rangeproof?;
         Ok((value_commitment, rangeproof))
     }
 }
@@ -675,7 +684,7 @@ impl TxOut {
             spk,
             blinder,
             &ephemeral_sk,
-            out_secrets,
+            &out_secrets,
             spent_utxo_secrets,
         )?;
         Ok((txout, asset_bf, value_bf, ephemeral_sk))
@@ -697,7 +706,7 @@ impl TxOut {
         spk: Script,
         receiver_blinding_pk: secp256k1_zkp::PublicKey,
         ephemeral_sk: &SecretKey,
-        out_secrets: TxOutSecrets,
+        out_secrets: &TxOutSecrets,
         spent_utxo_secrets: &[S],
     ) -> Result<Self, ConfidentialTxOutError>
     where
@@ -899,7 +908,7 @@ impl TxOut {
             spk,
             blinder,
             ephemeral_sk,
-            out_secrets,
+            &out_secrets,
             spent_utxo_secrets,
         )?;
 
@@ -928,7 +937,7 @@ impl TxOut {
             .as_ref()
             .ok_or(UnblindError::MissingRangeproof)?;
 
-        let (opening, _) = rangeproof.rewind(
+        let (mut opening, _) = rangeproof.rewind(
             secp,
             commitment,
             &shared_secret,
@@ -937,21 +946,22 @@ impl TxOut {
         ).map_err(UnblindError::Rewind)?;
 
         let value = opening.value;
-        let value_bf = ValueBlindingFactor(opening.blinding_factor);
-        let asset_and_bf = SliceExt::split_first_chunk::<64>(opening.message.as_ref())
-            .ok_or(UnblindError::MissingRangeproof)?
-            .0;
-        let message = RangeProofMessage::from_byte_array(
-            secp,
-            *asset_and_bf,
-            &self.asset,
-        ).map_err(UnblindError::RangeProofMessage)?;
-
+        let result = (|| {
+            let asset_and_bf = SliceExt::split_first_chunk::<64>(opening.message.as_ref())
+                .ok_or(UnblindError::MissingRangeproof)?
+                .0;
+            RangeProofMessage::from_byte_array(secp, *asset_and_bf, &self.asset)
+                .map_err(UnblindError::RangeProofMessage)
+        })();
+        for byte in opening.message.iter_mut() {
+            secp256k1_zkp::ffi::non_secure_erase_impl(byte, 0u8);
+        }
+        let message = result?;
         Ok(TxOutSecrets {
             asset: *message.asset_id(),
             asset_bf: message.blinding_factor().clone(),
             value,
-            value_bf,
+            value_bf: ValueBlindingFactor(opening.blinding_factor),
         })
     }
 }
@@ -1478,8 +1488,52 @@ mod tests {
     use crate::Script;
     use bitcoin::{PrivateKey, PublicKey};
     use rand::rng;
-    use secp256k1_zkp::SECP256K1;
+    use secp256k1_zkp::{Keypair, SECP256K1};
     use std::str::FromStr;
+
+    #[test]
+    fn owned_secrets_have_constant_diagnostics() {
+        use crate::schnorr::TweakedKeypair;
+
+        assert!(std::mem::needs_drop::<AssetBlindingFactor>());
+        assert!(std::mem::needs_drop::<ValueBlindingFactor>());
+        assert!(std::mem::needs_drop::<TxOutSecrets>());
+        assert!(std::mem::needs_drop::<SurjectionInput>());
+        assert!(std::mem::needs_drop::<RangeProofMessage>());
+        assert!(std::mem::needs_drop::<TweakedKeypair>());
+
+        let a = AssetBlindingFactor::from_byte_array([1; 32]).unwrap();
+        let b = AssetBlindingFactor::from_byte_array([2; 32]).unwrap();
+        let v1 = ValueBlindingFactor::from_slice(&[1; 32]).unwrap();
+        let v2 = ValueBlindingFactor::from_slice(&[2; 32]).unwrap();
+        assert_eq!(a, a.clone());
+        assert_ne!(a, b);
+        assert_eq!(format!("{:?}", a), format!("{:?}", b));
+        assert_eq!(format!("{:?}", v1), format!("{:?}", v2));
+        assert_eq!(a.to_secret_bytes(), [1; 32]);
+        assert_eq!(v1.to_secret_bytes(), [1; 32]);
+
+        let asset1 = AssetId::from_byte_array([3; 32]);
+        let asset2 = AssetId::from_byte_array([4; 32]);
+        let secret1 = TxOutSecrets::new(asset1, a.clone(), 1, v1);
+        let secret2 = TxOutSecrets::new(asset2, b.clone(), 2, v2);
+        assert_eq!(format!("{:?}", secret1), format!("{:?}", secret2));
+        assert_eq!(
+            format!("{:?}", RangeProofMessage::new(asset1, a.clone())),
+            format!("{:?}", RangeProofMessage::new(asset2, b.clone()))
+        );
+        assert_eq!(
+            format!("{:?}", SurjectionInput::Known { asset: asset1, asset_bf: a }),
+            format!("{:?}", SurjectionInput::Known { asset: asset2, asset_bf: b })
+        );
+
+        let key1 = Keypair::from_secret_key(&SecretKey::from_secret_bytes([1; 32]).unwrap());
+        let key2 = Keypair::from_secret_key(&SecretKey::from_secret_bytes([2; 32]).unwrap());
+        assert_eq!(
+            format!("{:?}", TweakedKeypair::dangerous_assume_tweaked(key1)),
+            format!("{:?}", TweakedKeypair::dangerous_assume_tweaked(key2))
+        );
+    }
 
     #[test]
     fn test_blind_tx() {

@@ -7,7 +7,9 @@ use core::fmt;
 use std::io;
 
 use secp256k1_zkp::rand::{CryptoRng, RngCore};
-use secp256k1_zkp::{self, Generator, PedersenCommitment, Secp256k1, SecretKey, SecretTweak, Signing};
+use secp256k1_zkp::{
+    self, Generator, PedersenCommitment, Secp256k1, SecretKey, SecretTweak, Signing,
+};
 #[cfg(feature = "serde")]
 use serde::{Deserializer, Serializer};
 
@@ -79,12 +81,12 @@ impl RangeProof {
         let nonce = SecretKey::new(rng);
         secp256k1_zkp::RangeProof::new(
             secp,
-            explicit_val,     // min_value
-            value_commit,     // value_commit
-            explicit_val,     // value
-            &vbf.0, // blinding factor
-            &[],              // message
-            &[],              // add commitment
+            explicit_val, // min_value
+            value_commit, // value_commit
+            explicit_val, // value
+            &vbf.0,       // blinding factor
+            &[],          // message
+            &[],          // add commitment
             &nonce,
             -1,        // exp
             0,         // min bits
