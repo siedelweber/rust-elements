@@ -746,7 +746,7 @@ dependencies = [
 [[package]]
 name = "secp256k1-zkp"
 version = "0.12.0"
-source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=f630a10d52097c61ba74c59faf2302c5001f463c#f630a10d52097c61ba74c59faf2302c5001f463c"
+source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=cfc9bd9498620c7f89dd99395ccd40bbbcf4da9e#cfc9bd9498620c7f89dd99395ccd40bbbcf4da9e"
 dependencies = [
  "bitcoin-private",
  "bitcoin_hashes 1.2.0",
@@ -760,7 +760,7 @@ dependencies = [
 [[package]]
 name = "secp256k1-zkp-sys"
 version = "0.11.0"
-source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=f630a10d52097c61ba74c59faf2302c5001f463c#f630a10d52097c61ba74c59faf2302c5001f463c"
+source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=cfc9bd9498620c7f89dd99395ccd40bbbcf4da9e#cfc9bd9498620c7f89dd99395ccd40bbbcf4da9e"
 dependencies = [
  "cc",
 ]
