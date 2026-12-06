@@ -4,6 +4,7 @@
 
 use core::ops::{AddAssign, Neg};
 use core::{fmt, str};
+use std::convert::TryInto;
 use std::io;
 
 use secp256k1_zkp::rand::Rng;
@@ -43,28 +44,36 @@ pub enum Value {
 
 impl Value {
     /// Create value commitment.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value and blinding factor produce the point at infinity.
     pub fn new_confidential<C: Signing>(
-        secp: &Secp256k1<C>,
+        _secp: &Secp256k1<C>,
         value: u64,
         asset: Generator,
         bf: BlindingFactor,
-    ) -> Self {
-        Self::Confidential(ConfInner::new(secp, value, bf.0, asset))
+    ) -> Result<Self, secp256k1_zkp::PedersenCommitmentError> {
+        Ok(Self::Confidential(ConfInner::new(value, bf.0, asset)?))
     }
 
     /// Create value commitment from assetID, asset blinding factor,
     /// value and value blinding factor
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value and blinding factor produce the point at infinity.
     pub fn new_confidential_from_assetid<C: Signing>(
-        secp: &Secp256k1<C>,
+        _secp: &Secp256k1<C>,
         value: u64,
         asset: AssetId,
         v_bf: BlindingFactor,
         a_bf: AssetBlindingFactor,
-    ) -> Self {
-        let generator = Generator::new_blinded(secp, asset.into_tag(), a_bf.0);
-        let comm = ConfInner::new(secp, value, v_bf.0, generator);
+    ) -> Result<Self, secp256k1_zkp::PedersenCommitmentError> {
+        let generator = Generator::new_blinded(asset.into_tag(), a_bf.0);
+        let comm = ConfInner::new(value, v_bf.0, generator)?;
 
-        Self::Confidential(comm)
+        Ok(Self::Confidential(comm))
     }
 
     /// Serialized length, in bytes
@@ -78,7 +87,8 @@ impl Value {
 
     /// Create from commitment.
     pub fn from_commitment(bytes: &[u8]) -> Result<Self, encode::Error> {
-        Ok(Self::Confidential(ConfInner::from_slice(bytes)?))
+        let bytes = bytes.try_into().map_err(|_| encode::Error::ParseFailed("invalid commitment length"))?;
+        Ok(Self::Confidential(ConfInner::from_byte_array(bytes)?))
     }
 
     /// Check if the object is null.
@@ -136,7 +146,7 @@ impl Encodable for Value {
                 Ok(1 + EXPLICIT_LEN)
             }
             Self::Confidential(commitment) => {
-                s.write_all(&commitment.serialize())?;
+                s.write_all(&commitment.to_byte_array())?;
                 Ok(CONFIDENTIAL_LEN)
             }
         }
@@ -157,7 +167,7 @@ impl Decodable for Value {
             }
             p if p == CONF_PREFIX_1 || p == CONF_PREFIX_2 => {
                 d.read_exact(&mut buf[1..])?;
-                Ok(Self::Confidential(ConfInner::from_slice(&buf)?))
+                Ok(Self::Confidential(ConfInner::from_byte_array(buf)?))
             }
             p => Err(encode::Error::InvalidConfidentialPrefix(p)),
         }
@@ -238,7 +248,7 @@ impl BlindingFactor {
 
     /// Create the value blinding factor of the last output of a transaction.
     pub fn last<C: Signing>(
-        secp: &Secp256k1<C>,
+        _secp: &Secp256k1<C>,
         value: u64,
         abf: AssetBlindingFactor,
         inputs: &[(u64, AssetBlindingFactor, Self)],
@@ -261,12 +271,13 @@ impl BlindingFactor {
             })
             .collect::<Vec<_>>();
 
-        Self(compute_adaptive_blinding_factor(secp, value, abf.0, &set_a, &set_b))
+        Self(compute_adaptive_blinding_factor(value, abf.0, &set_a, &set_b))
     }
 
     /// Create from bytes.
     pub fn from_slice(bytes: &[u8]) -> Result<Self, secp256k1_zkp::Error> {
-        Ok(Self(Tweak::from_slice(bytes)?))
+        let bytes = bytes.try_into().map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?;
+        Ok(Self(Tweak::from_byte_array(bytes).map_err(|_| secp256k1_zkp::Error::InvalidSecretKey)?))
     }
 
     /// Returns the inner value.
@@ -286,14 +297,14 @@ impl AddAssign for BlindingFactor {
             // Since libsecp does not expose low level APIs
             // for scalar arethematic, we need to abuse secret key
             // operations for this
-            let sk2 = SecretKey::from_slice(self.into_inner().as_ref()).expect("Valid key");
-            let sk = SecretKey::from_slice(other.into_inner().as_ref()).expect("Valid key");
+            let sk2 = SecretKey::from_secret_bytes(self.into_inner().to_byte_array()).expect("Valid key");
+            let sk = SecretKey::from_secret_bytes(other.into_inner().to_byte_array()).expect("Valid key");
             // The only reason that secret key addition can fail
             // is when the keys add up to zero since we have already checked
             // keys are in valid secret keys
             match sk.add_tweak(&sk2.into()) {
                 Ok(sk_tweaked) =>
-                    *self = Self::from_slice(sk_tweaked.as_ref()).expect("Valid Tweak"),
+                    *self = Self::from_slice(&sk_tweaked.to_secret_bytes()).expect("Valid Tweak"),
                 Err(_) => *self = Self::zero(),
             }
         }
@@ -307,8 +318,8 @@ impl Neg for BlindingFactor {
         if self.0.as_ref() == &[0u8; 32] {
             self
         } else {
-            let sk = SecretKey::from_slice(self.into_inner().as_ref()).expect("Valid key").negate();
-            Self::from_slice(sk.as_ref()).expect("Valid Tweak")
+            let sk = SecretKey::from_secret_bytes(self.into_inner().to_byte_array()).expect("Valid key").negate();
+            Self::from_slice(&sk.to_secret_bytes()).expect("Valid Tweak")
         }
     }
 }
@@ -331,7 +342,7 @@ impl str::FromStr for BlindingFactor {
         let mut slice: [u8; 32] = hex::decode_to_array(s)?;
         slice.reverse();
 
-        let inner = Tweak::from_inner(slice)?;
+        let inner = Tweak::from_byte_array(slice)?;
         Ok(Self(inner))
     }
 }
@@ -398,7 +409,7 @@ impl<'de> Deserialize<'de> for BlindingFactor {
 
                     match <[u8; 32]>::try_from(v) {
                         Ok(ret) => {
-                            let inner = Tweak::from_inner(ret).map_err(E::custom)?;
+                            let inner = Tweak::from_byte_array(ret).map_err(E::custom)?;
                             Ok(BlindingFactor(inner))
                         }
                         Err(_) => Err(E::invalid_length(v.len(), &stringify!($len))),
@@ -424,7 +435,7 @@ impl encoding::Encode for Value {
         Encoder::new(match *self {
             Self::Null => CommitmentEncoder::Null(0),
             Self::Explicit(ref id) => CommitmentEncoder::Explicit8(Some(1), id.to_be_bytes()),
-            Self::Confidential(ref gen) => CommitmentEncoder::Explicit33(gen.serialize()),
+            Self::Confidential(ref gen) => CommitmentEncoder::Explicit33(gen.to_byte_array()),
         })
     }
 }
@@ -462,7 +473,7 @@ decoder_state_machine! {
                 let mut bytes = [0; CONFIDENTIAL_LEN];
                 bytes[0] = prefix;
                 bytes[1..].copy_from_slice(&x_coord);
-                let gen = ConfInner::from_slice(&bytes)
+                let gen = ConfInner::from_byte_array(bytes)
                     .map_err(DecoderErrorInner::InvalidCommitment)?;
                 Ok(DecoderInner::Done(Value::Confidential(gen)))
             }
@@ -478,7 +489,7 @@ decoder_state_machine! {
             prefix: u8,
         },
         /// Malformed confidential commitment.
-        InvalidCommitment(secp256k1_zkp::Error),
+        InvalidCommitment(secp256k1_zkp::PedersenCommitmentError),
     });
 }
 

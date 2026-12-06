@@ -6,7 +6,7 @@ extern crate rand;
 
 use crate::{setup, Call};
 
-use bitcoin::{self, Address, Amount};
+use elementsd::bitcoincore_rpc::bitcoin::{self, Address, Amount};
 use elements::encode::serialize;
 use elements::hex::DisplayHex as _;
 use elements::pset::PartiallySignedTransaction;
@@ -14,7 +14,7 @@ use elements::{AssetId, ContractHash};
 use elementsd::bitcoincore_rpc::jsonrpc::serde_json::json;
 use elementsd::bitcoincore_rpc::RpcApi;
 use elementsd::ElementsD;
-use rand::distributions::{Distribution, Uniform};
+use rand::distr::{Distribution, Uniform};
 use std::str::FromStr;
 
 #[test]
@@ -138,7 +138,7 @@ fn rtt(base64: &str) -> String {
 }
 
 fn psbt_rtt(elementsd: &ElementsD, base64: &str) {
-    use bitcoin::base64::prelude::{Engine as _, BASE64_STANDARD};
+    use elements::bitcoin::base64::prelude::{Engine as _, BASE64_STANDARD};
     let a = elementsd.decode_psbt(base64).unwrap();
 
     let b_psbt: PartiallySignedTransaction = base64.parse().unwrap();
@@ -148,8 +148,8 @@ fn psbt_rtt(elementsd: &ElementsD, base64: &str) {
 
     assert_eq!(a, b);
 
-    let mut rng = rand::thread_rng();
-    let die = Uniform::from(0..b_bytes.len());
+    let mut rng = rand::rng();
+    let die = Uniform::new(0, b_bytes.len()).unwrap();
     for _ in 0..1_000 {
         let i = die.sample(&mut rng);
         // ensuring decode prints all data inside psbt, randomly changing a byte,

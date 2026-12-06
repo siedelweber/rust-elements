@@ -25,7 +25,9 @@ use crate::encode::Decodable;
 use crate::endian::u32_to_array_le;
 use crate::pset::{self, map::Map, raw, Error};
 use crate::LockTime;
-use bitcoin::bip32::{ChildNumber, DerivationPath, Xpub, Fingerprint, KeySource};
+use bitcoin::bip32::{ChildNumber, Fingerprint, RelativeDerivationPath as DerivationPath, Xpub};
+use std::convert::TryInto;
+use crate::pset::KeySource;
 use secp256k1_zkp::Tweak;
 
 // (Not used in pset) Type: Unsigned Transaction PSET_GLOBAL_UNSIGNED_TX = 0x00
@@ -157,7 +159,8 @@ impl Map for Global {
                 let prop_key = raw::ProprietaryKey::from_key(&raw_key)?;
                 if prop_key.is_pset_key() && prop_key.subtype == PSBT_ELEMENTS_GLOBAL_SCALAR {
                     if raw_value.is_empty() && prop_key.key.len() == 32 {
-                        let scalar = Tweak::from_slice(&prop_key.key)?;
+                        let bytes = prop_key.key.as_slice().try_into().expect("checked scalar length");
+                        let scalar = Tweak::from_byte_array(bytes)?;
                         if self.scalars.contains(&scalar) {
                             return Err(Error::DuplicateKey(raw_key).into());
                         }
@@ -450,7 +453,8 @@ impl Decodable for Global {
                                 && prop_key.subtype == PSBT_ELEMENTS_GLOBAL_SCALAR
                             {
                                 if raw_value.is_empty() && prop_key.key.len() == 32 {
-                                    let scalar = Tweak::from_slice(&prop_key.key)?;
+                                    let bytes = prop_key.key.as_slice().try_into().expect("checked scalar length");
+                                    let scalar = Tweak::from_byte_array(bytes)?;
                                     if scalars.contains(&scalar) {
                                         return Err(Error::DuplicateKey(raw_key).into());
                                     }

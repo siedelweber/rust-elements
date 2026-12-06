@@ -34,6 +34,8 @@ pub extern crate encoding;
 pub extern crate hashes;
 /// Re-export of hex crate
 pub extern crate hex;
+/// Re-export of bitcoin-p2p-messages crate
+pub extern crate p2p;
 /// Re-export of secp256k1-zkp crate
 pub extern crate secp256k1_zkp;
 /// Re-export of serde crate

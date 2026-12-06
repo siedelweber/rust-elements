@@ -186,19 +186,13 @@ pub fn genesis_block(params: &NetworkParams) -> Block {
 
     let merkle_root: crate::TxMerkleNode =
         if let Some(asset_tx) = liquid_genesis_asset_tx(params) {
-            // To use `bitcoin::merkle_tree::calculate_root` from bitcoin 0.32, we need a hash
-            // with fairly specific trait bounds, even though it's just used as a byte array.
-            // sha256d::Hash from the rust-bitcoin version of bitcoin_hashes works.
             use bitcoin::hashes::sha256d::Hash as MerkleHash;
-            use bitcoin::hashes::Hash as _;
 
             txdata.push(asset_tx.clone());
-            let tx_hashes = [
-                MerkleHash::from_byte_array(tx.txid().to_byte_array()),
-                MerkleHash::from_byte_array(asset_tx.txid().to_byte_array()),
-            ];
-            let root = bitcoin::merkle_tree::calculate_root(tx_hashes.iter().copied())
-                .expect("merkle root");
+            let mut pair = [0u8; 64];
+            pair[..32].copy_from_slice(&tx.txid().to_byte_array());
+            pair[32..].copy_from_slice(&asset_tx.txid().to_byte_array());
+            let root = MerkleHash::hash(&pair);
             crate::TxMerkleNode::from_byte_array(root.to_byte_array())
         } else {
             crate::TxMerkleNode::from_byte_array(tx.txid().to_byte_array())

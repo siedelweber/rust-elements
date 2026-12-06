@@ -26,6 +26,10 @@ use rand::SeedableRng;
 /// instead using raw APIs.
 static PARAMS: AddressParams = AddressParams::ELEMENTS;
 
+fn secp_public_key(key: &PublicKey) -> secp256k1_zkp::PublicKey {
+    secp256k1_zkp::PublicKey::from_slice(&key.serialize()).expect("validated public key")
+}
+
 // Assume txouts are simple pay to wpkh
 // and keep the secrets corresponding to
 // confidential txouts
@@ -61,13 +65,13 @@ fn parse_txout(txout_info: &str) -> (TxOut, Secrets, pset::Input) {
     };
 
     let txoutsecrets = Secrets {
-        _sk: bitcoin::PrivateKey::from_wif(v["skwif"].as_str().unwrap()).unwrap(),
+        _sk: bitcoin::WifKey::from_wif(v["skwif"].as_str().unwrap()).unwrap().private_key,
         sec: TxOutSecrets {
             asset_bf: AssetBlindingFactor::from_str(v["assetblinder"].as_str().unwrap()).unwrap(),
             value_bf: ValueBlindingFactor::from_str(v["amountblinder"].as_str().unwrap()).unwrap(),
             value: bitcoin::Amount::from_str_in(
                 v["amount"].as_str().unwrap(),
-                bitcoin::Denomination::Bitcoin,
+                bitcoin::amount::Denomination::Bitcoin,
             )
             .unwrap()
             .to_sat(),
@@ -186,7 +190,7 @@ fn main() {
         dest_amt,
         &Address::p2wsh(
             &Script::new_v0_wsh(&dest_wsh),
-            Some(dest_blind_pk.inner),
+            Some(secp_public_key(&dest_blind_pk)),
             &PARAMS,
         ),
         asset_txout_secrets.sec.asset,
@@ -208,7 +212,7 @@ fn main() {
             change_amt,
             &Address::p2wsh(
                 &Script::new_v0_wsh(&change_wsh),
-                Some(change_blind_pk.inner),
+                Some(secp_public_key(&change_blind_pk)),
                 &PARAMS,
             ),
             asset_txout_secrets.sec.asset,
@@ -264,7 +268,7 @@ fn main() {
         change_amt,
         btc_txout_secrets.sec.asset,
         Script::new_v0_wsh(&change_wsh),
-        change_blind_pk.inner,
+        secp_public_key(&change_blind_pk),
         &inputs,
         &output_secrets,
     )
@@ -307,11 +311,11 @@ fn main() {
     pset.inputs_mut()[0].partial_sigs.clear();
     let wit = pset.inputs_mut()[0].final_script_witness.insert(elements::Witness::new());
     wit.push(inp0_sig);
-    wit.push(inp0_pk.to_bytes());
+    wit.push(inp0_pk.to_vec());
     pset.inputs_mut()[1].partial_sigs.clear();
     let wit = pset.inputs_mut()[1].final_script_witness.insert(elements::Witness::new());
     wit.push(inp1_sig);
-    wit.push(inp1_pk.to_bytes());
+    wit.push(inp1_pk.to_vec());
     assert_eq!(pset, deser_pset(&tests["finalized"]));
 
     // Extracted tx

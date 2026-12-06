@@ -72,7 +72,7 @@ impl SurjectionProof {
         asset: AssetId,
         abf: AssetBlindingFactor,
     ) -> Result<Self, secp256k1_zkp::Error> {
-        let gen = Generator::new_unblinded(secp, asset.into_tag());
+        let gen = Generator::new_unblinded(asset.into_tag());
         Self::new(secp, rng, asset, abf, [(gen, asset.into_tag(), ZERO_TWEAK)])
     }
 
@@ -83,7 +83,7 @@ impl SurjectionProof {
         asset: AssetId,
         asset_commit: Generator,
     ) -> bool {
-        let gen = Generator::new_unblinded(secp, asset.into_tag());
+        let gen = Generator::new_unblinded(asset.into_tag());
         match self.inner.as_deref() {
             Some(inner) => inner.verify(secp, asset_commit, &[gen]),
             None => false,

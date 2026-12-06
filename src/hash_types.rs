@@ -21,7 +21,7 @@
 use crate::hashes::{hash160, sha256, sha256d};
 
 // Re-export bitcoin's pubkeyhash types. We already re-export bitcoin's `PublicKey` type.
-pub use bitcoin::{PubkeyHash, WPubkeyHash};
+pub use bitcoin::key::{PubkeyHash, WPubkeyHash};
 
 macro_rules! impl_hashencode {
     ($hashtype:ident) => {

@@ -30,6 +30,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "base58ck"
+version = "0.5.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-internals 0.8.2",
+ "bitcoin_hashes 1.2.0",
+]
+
+[[package]]
 name = "base64"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -37,9 +46,9 @@ checksum = "9e1b586273c5702936fe7b7d6896644d8be71e6314cfe09d3167c95f712589e8"
 
 [[package]]
 name = "base64"
-version = "0.21.7"
+version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "bech32"
@@ -62,16 +71,55 @@ version = "0.32.102"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb0ce8bd5baaa0d303a19915a6d93afed161f528654e42da2a7a97d05c59499a"
 dependencies = [
- "base58ck",
- "base64 0.21.7",
+ "base58ck 0.1.101",
  "bech32",
- "bitcoin-consensus-encoding",
- "bitcoin-io",
- "bitcoin-units",
+ "bitcoin-io 0.1.101",
+ "bitcoin-units 0.1.101",
  "bitcoin_hashes 0.14.101",
  "hex-conservative 0.2.2",
  "hex_lit",
- "secp256k1",
+ "secp256k1 0.29.1",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin"
+version = "0.33.0-beta"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "base58ck 0.5.0",
+ "base64 0.22.1",
+ "bech32",
+ "bitcoin-addresses",
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-crypto",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-io 0.6.0",
+ "bitcoin-key-expression",
+ "bitcoin-network-kind",
+ "bitcoin-primitives",
+ "bitcoin-taproot-primitives",
+ "bitcoin-units 0.7.0",
+ "bitcoin_hashes 1.2.0",
+ "bitcoinconsensus",
+ "hex-conservative 1.1.0",
+ "secp256k1 0.33.1",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-addresses"
+version = "0.0.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "base58ck 0.5.0",
+ "bech32",
+ "bitcoin-crypto",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-network-kind",
+ "bitcoin-primitives",
+ "bitcoin-taproot-primitives",
+ "bitcoin_hashes 1.2.0",
  "serde",
 ]
 
@@ -81,8 +129,33 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "207311705279250ba465076a1bac4b1ac982855fff73fc5f67e22158ac58cdc9"
 dependencies = [
- "bitcoin-internals",
+ "bitcoin-internals 0.6.0",
  "hex-conservative 1.1.0",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-consensus-encoding"
+version = "1.3.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-internals 0.8.2",
+ "hex-conservative 1.1.0",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-crypto"
+version = "0.4.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "base58ck 0.5.0",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-network-kind",
+ "bitcoin-primitives",
+ "bitcoin_hashes 1.2.0",
+ "hex-conservative 1.1.0",
+ "secp256k1 0.33.1",
  "serde",
 ]
 
@@ -93,12 +166,79 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d573f4cf32996a8dce612e4348cece65a241f1882ed594047c9ba348e8869fa5"
 
 [[package]]
+name = "bitcoin-internals"
+version = "0.8.2"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "bitcoin-io"
 version = "0.1.101"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb5de036369d1ac59d3c1819ebc4d850f89466f5401c571a285b6ed564a4cb78"
 dependencies = [
- "bitcoin-consensus-encoding",
+ "bitcoin-consensus-encoding 1.1.0",
+]
+
+[[package]]
+name = "bitcoin-io"
+version = "0.6.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
+ "bitcoin_hashes 1.2.0",
+]
+
+[[package]]
+name = "bitcoin-key-expression"
+version = "0.1.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "base58ck 0.5.0",
+ "bitcoin-crypto",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-network-kind",
+ "bitcoin_hashes 1.2.0",
+ "hex-conservative 1.1.0",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-network-kind"
+version = "1.0.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-internals 0.8.2",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-p2p-messages"
+version = "0.1.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-network-kind",
+ "bitcoin-primitives",
+ "bitcoin_hashes 1.2.0",
+ "hex-conservative 1.1.0",
+]
+
+[[package]]
+name = "bitcoin-primitives"
+version = "0.104.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-units 0.7.0",
+ "bitcoin_hashes 1.2.0",
+ "hex-conservative 1.1.0",
+ "serde",
 ]
 
 [[package]]
@@ -108,12 +248,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73290177011694f38ec25e165d0387ab7ea749a4b81cd4c80dae5988229f7a57"
 
 [[package]]
+name = "bitcoin-taproot-primitives"
+version = "0.1.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-crypto",
+ "bitcoin-internals 0.8.2",
+ "bitcoin_hashes 1.2.0",
+ "secp256k1 0.33.1",
+ "serde",
+]
+
+[[package]]
 name = "bitcoin-units"
 version = "0.1.101"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cb95693f371d089a4b5b6fc41c6f3ea6e01ee8c15388335dfac8ea685173b51"
 dependencies = [
- "bitcoin-consensus-encoding",
+ "bitcoin-consensus-encoding 1.1.0",
+ "serde",
+]
+
+[[package]]
+name = "bitcoin-units"
+version = "0.7.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
+dependencies = [
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
  "serde",
 ]
 
@@ -123,21 +286,29 @@ version = "0.14.101"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bca4c7abb40c8817d77403c880988cfd484f23ab2365726afb2f798363e2c4a2"
 dependencies = [
- "bitcoin-io",
+ "bitcoin-io 0.1.101",
  "hex-conservative 0.2.2",
  "serde",
 ]
 
 [[package]]
 name = "bitcoin_hashes"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a67800fcf7f3ca52f7796d4466948a424326b225950c79d1e76d0458760bb25d"
+version = "1.2.0"
+source = "git+https://github.com/siedelweber/rust-bitcoin?rev=0a55e31778ad8f9022953e033fa97b52f3afdfe7#0a55e31778ad8f9022953e033fa97b52f3afdfe7"
 dependencies = [
- "bitcoin-consensus-encoding",
- "bitcoin-internals",
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
  "hex-conservative 1.1.0",
  "serde",
+]
+
+[[package]]
+name = "bitcoinconsensus"
+version = "0.106.0+26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e12cba9cce5043cdda968e07b9df6d05ec6b0b38aa27a9a40bb575cf3e521ae9"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -159,7 +330,7 @@ version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8909583c5fab98508e80ef73e5592a651c954993dc6b7739963257d19f0e71a"
 dependencies = [
- "bitcoin",
+ "bitcoin 0.32.102",
  "serde",
  "serde_json",
 ]
@@ -224,14 +395,15 @@ version = "0.27.0"
 dependencies = [
  "bech32",
  "bincode",
- "bitcoin",
- "bitcoin-consensus-encoding",
- "bitcoin-internals",
- "bitcoin_hashes 1.1.0",
- "getrandom 0.2.16",
+ "bitcoin 0.33.0-beta",
+ "bitcoin-consensus-encoding 1.3.0",
+ "bitcoin-internals 0.8.2",
+ "bitcoin-p2p-messages",
+ "bitcoin_hashes 1.2.0",
+ "getrandom 0.3.3",
  "hex-conservative 1.1.0",
- "rand",
- "rand_chacha",
+ "rand 0.9.5",
+ "rand_chacha 0.9.0",
  "secp256k1-zkp",
  "serde",
  "serde_cbor",
@@ -260,10 +432,9 @@ dependencies = [
 name = "elementsd-tests"
 version = "0.1.0"
 dependencies = [
- "bitcoin",
  "elements",
  "elementsd",
- "rand",
+ "rand 0.9.5",
 ]
 
 [[package]]
@@ -289,10 +460,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "335ff9f135e4384c8150d6f27c6daed433577f86b4750418338c01a1a2528592"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "wasi 0.11.1+wasi-snapshot-preview1",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -302,9 +471,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26145e563e54f2cadc477553f1ec5ee650b00862f0a58bcd12cbdc5f0ea2d2f4"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi",
  "wasi 0.14.2+wasi-0.2.4",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -460,8 +631,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34af8d1a0e25924bc5b7c43c079c942339d8f0a8b57c39049bef581b46327404"
 dependencies = [
  "libc",
- "rand_chacha",
- "rand_core",
+ "rand_chacha 0.3.1",
+ "rand_core 0.6.4",
+]
+
+[[package]]
+name = "rand"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
+dependencies = [
+ "rand_chacha 0.9.0",
+ "rand_core 0.9.5",
 ]
 
 [[package]]
@@ -471,7 +652,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
 dependencies = [
  "ppv-lite86",
- "rand_core",
+ "rand_core 0.6.4",
+]
+
+[[package]]
+name = "rand_chacha"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+dependencies = [
+ "ppv-lite86",
+ "rand_core 0.9.5",
 ]
 
 [[package]]
@@ -481,6 +672,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.16",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
+dependencies = [
+ "getrandom 0.3.3",
 ]
 
 [[package]]
@@ -509,8 +709,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9465315bc9d4566e1724f0fffcbcc446268cb522e60f9a27bcded6b19c108113"
 dependencies = [
  "bitcoin_hashes 0.14.101",
- "rand",
- "secp256k1-sys",
+ "rand 0.8.5",
+ "secp256k1-sys 0.10.1",
+ "serde",
+]
+
+[[package]]
+name = "secp256k1"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7f404a8dab7a7a5a631e741d8699aa9c8e1d689fc26ccf897c7187565490b69"
+dependencies = [
+ "rand 0.9.5",
+ "secp256k1-sys 0.14.1",
  "serde",
 ]
 
@@ -524,26 +735,34 @@ dependencies = [
 ]
 
 [[package]]
-name = "secp256k1-zkp"
-version = "0.11.0"
+name = "secp256k1-sys"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52a44aed3002b5ae975f8624c5df3a949cfbf00479e18778b6058fcd213b76e3"
+checksum = "f6b2992d4a3cd244539a7d5d0966aadbe5ca7fb868a5d7e38c29499b9e709bbd"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "secp256k1-zkp"
+version = "0.12.0"
+source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=f630a10d52097c61ba74c59faf2302c5001f463c#f630a10d52097c61ba74c59faf2302c5001f463c"
 dependencies = [
  "bitcoin-private",
- "rand",
- "secp256k1",
+ "bitcoin_hashes 1.2.0",
+ "hex-conservative 1.1.0",
+ "rand 0.9.5",
+ "secp256k1 0.33.1",
  "secp256k1-zkp-sys",
  "serde",
 ]
 
 [[package]]
 name = "secp256k1-zkp-sys"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57f08b2d0b143a22e07f798ae4f0ab20d5590d7c68e0d090f2088a48a21d1654"
+version = "0.11.0"
+source = "git+https://github.com/siedelweber/rust-secp256k1-zkp?rev=f630a10d52097c61ba74c59faf2302c5001f463c#f630a10d52097c61ba74c59faf2302c5001f463c"
 dependencies = [
  "cc",
- "secp256k1-sys",
 ]
 
 [[package]]

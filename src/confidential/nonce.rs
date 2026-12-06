@@ -52,11 +52,11 @@ impl Nonce {
     /// Similar to [`Self::new_confidential`], but with a given `ephemeral_sk`
     /// instead of sampling it from rng.
     pub fn with_ephemeral_sk<C: Signing>(
-        secp: &Secp256k1<C>,
+        _secp: &Secp256k1<C>,
         ephemeral_sk: SecretKey,
         receiver_blinding_pk: &ConfInner,
     ) -> (Self, SecretKey) {
-        let sender_pk = ConfInner::from_secret_key(secp, &ephemeral_sk);
+        let sender_pk = ConfInner::from_secret_key(&ephemeral_sk);
         let shared_secret = Self::make_shared_secret(receiver_blinding_pk, &ephemeral_sk);
         (Self::Confidential(sender_pk), shared_secret)
     }
@@ -84,7 +84,7 @@ impl Nonce {
             sha256d::Hash::hash(&dh_secret).to_byte_array()
         };
 
-        SecretKey::from_slice(&shared_secret[..32]).expect("always has exactly 32 bytes")
+        SecretKey::from_secret_bytes(shared_secret).expect("derived secret key is valid")
     }
 
     /// Serialized length, in bytes
@@ -98,9 +98,7 @@ impl Nonce {
 
     /// Create from commitment.
     pub fn from_commitment(bytes: &[u8]) -> Result<Self, encode::Error> {
-        Ok(Self::Confidential(
-            ConfInner::from_slice(bytes).map_err(secp256k1_zkp::Error::Upstream)?,
-        ))
+        Ok(Self::Confidential(ConfInner::from_slice(bytes)?))
     }
 
     /// Check if the object is null.

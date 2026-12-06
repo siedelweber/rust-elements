@@ -89,7 +89,7 @@ pub struct FullParams {
     /// Maximum, in bytes, of the size of a blocksigning witness
     pub signblock_witness_limit: u32,
     /// Untweaked `scriptPubKey` used for pegins
-    pub fedpeg_program: bitcoin::ScriptBuf,
+    pub fedpeg_program: bitcoin::ScriptPubKeyBuf,
     /// For v0 fedpeg programs, the witness script of the untweaked
     /// pegin address. For future versions, this data has no defined
     /// meaning and will be considered "anyone can spend".
@@ -103,7 +103,7 @@ impl FullParams {
     pub fn new(
         signblockscript: Script,
         signblock_witness_limit: u32,
-        fedpeg_program: bitcoin::ScriptBuf,
+        fedpeg_program: bitcoin::ScriptPubKeyBuf,
         fedpegscript: Vec<u8>,
         extension_space: Vec<Vec<u8>>,
     ) -> Self {
@@ -302,7 +302,7 @@ impl Params {
     }
 
     /// Get the `fedpeg_program`. Is [None] for non-[`Params::Full`] params.
-    pub fn fedpeg_program(&self) -> Option<&bitcoin::ScriptBuf> {
+    pub fn fedpeg_program(&self) -> Option<&bitcoin::ScriptPubKeyBuf> {
         match *self {
             Params::Null => None,
             Params::Compact { .. } => None,
@@ -685,7 +685,7 @@ mod tests {
 
         let signblockscript: Script = vec![1].into();
         let signblock_wl = 2;
-        let fp_program: bitcoin::ScriptBuf = vec![3].into();
+        let fp_program: bitcoin::ScriptPubKeyBuf = vec![3].into();
         let fp_script = vec![4];
         let ext = vec![vec![5, 6], vec![7]];
 

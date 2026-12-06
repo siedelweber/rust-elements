@@ -16,6 +16,7 @@
 
 use core::fmt;
 use std::io;
+use bitcoin::network::NetworkExt as _;
 
 use crate::confidential::AssetBlindingFactor;
 use crate::encode::{self, Encodable, Decodable};
@@ -303,7 +304,7 @@ impl AssetId {
 
     /// Convert an asset into [Tag]
     pub fn into_tag(self) -> Tag {
-        self.0.into()
+        Tag::from_byte_array(self.to_byte_array())
     }
 
     /// Pegged asset id for given network parameters

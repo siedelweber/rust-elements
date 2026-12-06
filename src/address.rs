@@ -24,7 +24,6 @@ use std::str::FromStr;
 use bech32::{Bech32, Bech32m, ByteIterExt, Fe32, Fe32IterExt, Hrp};
 use crate::blech32::{Blech32, Blech32m};
 use bitcoin::base58;
-use bitcoin::hashes::Hash as _;
 use bitcoin::PublicKey;
 use internals::array::ArrayExt as _;
 use internals::slice::SliceExt;
@@ -44,7 +43,7 @@ use crate::{PubkeyHash, ScriptHash, WScriptHash};
 #[derive(Debug, PartialEq)]
 pub enum AddressError {
     /// Base58 encoding error
-    Base58(base58::Error),
+    Base58(base58::DecodeCheckError),
     /// Bech32 encoding error
     Bech32(bech32::primitives::decode::SegwitHrpstringError),
     /// Blech32 encoding error
@@ -63,7 +62,7 @@ pub enum AddressError {
     InvalidSegwitV0Encoding,
 
     /// An invalid blinding pubkey was encountered.
-    InvalidBlindingPubKey(secp256k1_zkp::UpstreamError),
+    InvalidBlindingPubKey(bitcoin::secp256k1::Error),
 
     /// The length (in bytes) of the object was not correct.
     InvalidLength(usize),
@@ -142,8 +141,8 @@ impl error::Error for AddressError {
 }
 
 #[doc(hidden)]
-impl From<base58::Error> for AddressError {
-    fn from(e: base58::Error) -> AddressError {
+impl From<base58::DecodeCheckError> for AddressError {
+    fn from(e: base58::DecodeCheckError) -> AddressError {
         AddressError::Base58(e)
     }
 }
@@ -353,7 +352,7 @@ impl Address {
                 let (output_key, _parity) = internal_key.tap_tweak(secp, merkle_root);
                 Payload::WitnessProgram {
                     version: Fe32::P,
-                    program: output_key.into_inner().serialize().to_vec(),
+                    program: output_key.into_inner().to_byte_array().to_vec(),
                 }
             },
             blinding_pubkey: blinder,
@@ -372,7 +371,7 @@ impl Address {
             params,
             payload: Payload::WitnessProgram {
                 version: Fe32::P,
-                program: output_key.into_inner().serialize().to_vec(),
+                program: output_key.into_inner().to_byte_array().to_vec(),
             },
             blinding_pubkey: blinder,
         }
@@ -567,12 +566,12 @@ impl fmt::Display for Address {
                     prefixed[1] = self.params.p2pkh_prefix;
                     prefixed[2..35].copy_from_slice(&blinder.serialize());
                     prefixed[35..].copy_from_slice(hash.as_ref());
-                    base58::encode_check_to_fmt(fmt, &prefixed[..])
+                    fmt.write_str(base58::Base58CkString::encode_unbounded(&prefixed).as_str())
                 } else {
                     let mut prefixed = [0; 21];
                     prefixed[0] = self.params.p2pkh_prefix;
                     prefixed[1..].copy_from_slice(hash.as_ref());
-                    base58::encode_check_to_fmt(fmt, &prefixed[..])
+                    fmt.write_str(base58::Base58CkString::encode_unbounded(&prefixed).as_str())
                 }
             }
             Payload::ScriptHash(ref hash) => {
@@ -582,12 +581,12 @@ impl fmt::Display for Address {
                     prefixed[1] = self.params.p2sh_prefix;
                     prefixed[2..35].copy_from_slice(&blinder.serialize());
                     prefixed[35..].copy_from_slice(hash.as_byte_array());
-                    base58::encode_check_to_fmt(fmt, &prefixed[..])
+                    fmt.write_str(base58::Base58CkString::encode_unbounded(&prefixed).as_str())
                 } else {
                     let mut prefixed = [0; 21];
                     prefixed[0] = self.params.p2sh_prefix;
                     prefixed[1..].copy_from_slice(hash.as_byte_array());
-                    base58::encode_check_to_fmt(fmt, &prefixed[..])
+                    fmt.write_str(base58::Base58CkString::encode_unbounded(&prefixed).as_str())
                 }
             }
             Payload::WitnessProgram {
@@ -776,7 +775,6 @@ impl serde::Serialize for Address {
 mod test {
     use super::*;
     use crate::Script;
-    use bitcoin::key;
     use secp256k1_zkp::{PublicKey, Secp256k1};
     #[cfg(feature = "serde")]
     use serde_json;
@@ -815,8 +813,8 @@ mod test {
         let blinder_hex = "0218845781f631c48f1c9709e23092067d06837f30aa0cd0544ac887fe91ddd166";
         let blinder = PublicKey::from_str(blinder_hex).unwrap();
         let sk_wif = "cVt4o7BGAig1UXywgGSmARhxMdzP5qvQsxKkSsc1XEkw3tDTQFpy";
-        let sk = key::PrivateKey::from_wif(sk_wif).unwrap();
-        let pk = sk.public_key(&Secp256k1::new());
+        let sk = bitcoin::WifKey::from_wif(sk_wif).unwrap().private_key;
+        let pk = sk.to_legacy_public_key();
         let script: Script = vec![1u8, 2, 42, 255, 196].into();
 
         let vectors = [
@@ -989,7 +987,7 @@ mod test {
             &AddressParams::LIQUID,
             &AddressParams::LIQUID_TESTNET,
         ] {
-            for blinder in [None, Some(pk.inner)] {
+            for blinder in [None, Some(secp256k1_zkp::PublicKey::from_slice(&pk.serialize()).unwrap())] {
                 let addr = Address::p2pkh(&pk, blinder, params);
                 assert_eq!(&addr.to_string(), expected.next().unwrap());
 

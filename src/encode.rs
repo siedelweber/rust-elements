@@ -18,14 +18,17 @@
 use std::io::Cursor;
 use std::{any, error, fmt, io, mem};
 
-use bitcoin::ScriptBuf;
+use bitcoin::ScriptPubKeyBuf;
 use hex::{DecodeFixedLengthBytesError, DecodeVariableLengthBytesError};
 use secp256k1_zkp::{self, Tweak};
 
 use crate::hashes::{sha256, Hash};
 use crate::pset;
 
-pub use bitcoin::{self, consensus::encode::MAX_VEC_SIZE};
+pub use bitcoin;
+
+/// Maximum vector size accepted by the Bitcoin consensus decoder.
+pub const MAX_VEC_SIZE: usize = 4_000_000;
 
 use crate::taproot::TapLeafHash;
 
@@ -68,7 +71,7 @@ pub enum Error {
     /// And I/O error
     Io(io::Error),
     /// A Bitcoin encoding error.
-    Bitcoin(bitcoin::consensus::encode::Error),
+    Bitcoin(bitcoin::encoding::DecodeError<bitcoin::transaction::TransactionDecoderError>),
     /// Tried to allocate an oversized vector
     OversizedVectorAllocation {
         /// The capacity requested
@@ -83,9 +86,15 @@ pub enum Error {
     /// Invalid prefix for the confidential type.
     InvalidConfidentialPrefix(u8),
     /// Parsing within libsecp256k1 failed
-    Secp256k1(secp256k1_zkp::UpstreamError),
+    Secp256k1(bitcoin::secp256k1::Error),
     /// Parsing within libsecp256k1-zkp failed
     Secp256k1zkp(secp256k1_zkp::Error),
+    /// Parsing a generator failed.
+    Generator(secp256k1_zkp::GeneratorError),
+    /// Parsing a Pedersen commitment failed.
+    Pedersen(secp256k1_zkp::PedersenCommitmentError),
+    /// A tweak was out of range.
+    Tweak(secp256k1_zkp::TweakOutOfBoundsError),
     /// Pset related Errors
     PsetError(pset::Error),
     /// Hex fixed parsing errors
@@ -122,6 +131,9 @@ impl fmt::Display for Error {
             }
             Error::Secp256k1(ref e) => write!(f, "{}", e),
             Error::Secp256k1zkp(ref e) => write!(f, "{}", e),
+            Error::Generator(ref e) => write!(f, "{}", e),
+            Error::Pedersen(ref e) => write!(f, "{}", e),
+            Error::Tweak(ref e) => write!(f, "{}", e),
             Error::PsetError(ref e) => write!(f, "Pset Error: {}", e),
             Error::HexFixedError(ref e) => write!(f, "Hex fixed error: {}", e),
             Error::HexVariableError(ref e) => write!(f, "Hex variable error: {}", e),
@@ -137,6 +149,9 @@ impl error::Error for Error {
     fn cause(&self) -> Option<&dyn error::Error> {
         match *self {
             Error::Secp256k1zkp(ref e) => Some(e),
+            Error::Generator(ref e) => Some(e),
+            Error::Pedersen(ref e) => Some(e),
+            Error::Tweak(ref e) => Some(e),
             Self::PeginWitness(ref e) => Some(e),
             Self::Witness(ref e) => Some(e),
             _ => None,
@@ -144,8 +159,8 @@ impl error::Error for Error {
     }
 }
 #[doc(hidden)]
-impl From<bitcoin::consensus::encode::Error> for Error {
-    fn from(e: bitcoin::consensus::encode::Error) -> Error {
+impl From<bitcoin::encoding::DecodeError<bitcoin::transaction::TransactionDecoderError>> for Error {
+    fn from(e: bitcoin::encoding::DecodeError<bitcoin::transaction::TransactionDecoderError>) -> Error {
         Error::Bitcoin(e)
     }
 }
@@ -165,8 +180,8 @@ impl From<pset::Error> for Error {
 }
 
 #[doc(hidden)]
-impl From<secp256k1_zkp::UpstreamError> for Error {
-    fn from(e: secp256k1_zkp::UpstreamError) -> Self {
+impl From<bitcoin::secp256k1::Error> for Error {
+    fn from(e: bitcoin::secp256k1::Error) -> Self {
         Error::Secp256k1(e)
     }
 }
@@ -176,6 +191,18 @@ impl From<secp256k1_zkp::Error> for Error {
     fn from(e: secp256k1_zkp::Error) -> Self {
         Error::Secp256k1zkp(e)
     }
+}
+
+impl From<secp256k1_zkp::GeneratorError> for Error {
+    fn from(e: secp256k1_zkp::GeneratorError) -> Self { Error::Generator(e) }
+}
+
+impl From<secp256k1_zkp::PedersenCommitmentError> for Error {
+    fn from(e: secp256k1_zkp::PedersenCommitmentError) -> Self { Error::Pedersen(e) }
+}
+
+impl From<secp256k1_zkp::TweakOutOfBoundsError> for Error {
+    fn from(e: secp256k1_zkp::TweakOutOfBoundsError) -> Self { Error::Tweak(e) }
 }
 
 #[doc(hidden)]
@@ -345,15 +372,15 @@ impl_int!(u16, read_u16, emit_u16);
 impl_int!(u32, read_u32, emit_u32);
 impl_int!(u64, read_u64, emit_u64);
 
-impl Encodable for bitcoin::ScriptBuf {
+impl Encodable for bitcoin::ScriptPubKeyBuf {
     fn consensus_encode<W: io::Write>(&self, w: W) -> Result<usize, Error> {
         consensus_encode_with_size(self.as_script().as_bytes(), w)
     }
 }
-impl Decodable for bitcoin::ScriptBuf {
+impl Decodable for bitcoin::ScriptPubKeyBuf {
     fn consensus_decode<D: io::Read>(d: D) -> Result<Self, Error> {
         let bytes = Vec::<u8>::consensus_decode(d)?;
-        Ok(ScriptBuf::from_bytes(bytes))
+        Ok(ScriptPubKeyBuf::from_bytes(bytes))
     }
 }
 
@@ -485,7 +512,7 @@ impl Encodable for Tweak {
 
 impl Decodable for Tweak {
     fn consensus_decode<D: io::Read>(d: D) -> Result<Self, Error> {
-        Ok(Tweak::from_inner(<[u8; 32]>::consensus_decode(d)?)?)
+        Ok(Tweak::from_byte_array(<[u8; 32]>::consensus_decode(d)?)?)
     }
 }
 

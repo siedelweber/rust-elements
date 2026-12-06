@@ -31,6 +31,10 @@ use elements::{confidential, AssetId, TxOut};
 use elements::hex;
 use rand::SeedableRng;
 
+fn secp_public_key(key: &PublicKey) -> secp256k1_zkp::PublicKey {
+    secp256k1_zkp::PublicKey::from_slice(&key.serialize()).expect("validated public key")
+}
+
 // Assume txouts are simple pay to wpkh
 // and keep the secrets corresponding to
 // confidential txouts
@@ -66,13 +70,13 @@ fn parse_txout(txout_info: &str) -> (TxOut, Secrets, pset::Input) {
     };
 
     let txoutsecrets = Secrets {
-        _sk: bitcoin::PrivateKey::from_wif(v["skwif"].as_str().unwrap()).unwrap(),
+        _sk: bitcoin::WifKey::from_wif(v["skwif"].as_str().unwrap()).unwrap().private_key,
         sec: TxOutSecrets {
             asset_bf: AssetBlindingFactor::from_str(v["assetblinder"].as_str().unwrap()).unwrap(),
             value_bf: ValueBlindingFactor::from_str(v["amountblinder"].as_str().unwrap()).unwrap(),
             value: bitcoin::Amount::from_str_in(
                 v["amount"].as_str().unwrap(),
-                bitcoin::Denomination::Bitcoin,
+                bitcoin::amount::Denomination::Bitcoin,
             )
             .unwrap()
             .to_sat(),
@@ -168,7 +172,7 @@ fn main() {
     let dest_btc_txout = TxOut {
         asset: confidential::Asset::Explicit(btc_txout_secrets.sec.asset),
         value: confidential::Value::Explicit(dest_btc_amt),
-        nonce: confidential::Nonce::Confidential(dest_btc_blind_pk.inner),
+        nonce: confidential::Nonce::Confidential(secp_public_key(&dest_btc_blind_pk)),
         script_pubkey: Script::new_v0_wsh(&dest_btc_wsh),
         witness: TxOutWitness::default(),
     };
@@ -185,7 +189,7 @@ fn main() {
     let change_btc_txout = TxOut {
         asset: confidential::Asset::Explicit(btc_txout_secrets.sec.asset),
         value: confidential::Value::Explicit(change_amt),
-        nonce: confidential::Nonce::Confidential(change_btc_blind_pk.inner),
+        nonce: confidential::Nonce::Confidential(secp_public_key(&change_btc_blind_pk)),
         script_pubkey: Script::new_v0_wsh(&change_btc_wsh),
         witness: TxOutWitness::default(),
     };
@@ -230,7 +234,7 @@ fn main() {
     let dest_asset_txout = TxOut {
         asset: confidential::Asset::Explicit(asset_txout_secrets.sec.asset),
         value: confidential::Value::Explicit(dest_asset_amt),
-        nonce: confidential::Nonce::Confidential(dest_asset_blind_pk.inner),
+        nonce: confidential::Nonce::Confidential(secp_public_key(&dest_asset_blind_pk)),
         script_pubkey: Script::new_v0_wsh(&dest_asset_wsh),
         witness: TxOutWitness::default(),
     };
@@ -246,7 +250,7 @@ fn main() {
     let change_asset_txout = TxOut {
         asset: confidential::Asset::Explicit(asset_txout_secrets.sec.asset),
         value: confidential::Value::Explicit(change_asset_amt),
-        nonce: confidential::Nonce::Confidential(change_asset_blind_pk.inner),
+        nonce: confidential::Nonce::Confidential(secp_public_key(&change_asset_blind_pk)),
         script_pubkey: Script::new_v0_wsh(&change_asset_wsh),
         witness: TxOutWitness::default(),
     };

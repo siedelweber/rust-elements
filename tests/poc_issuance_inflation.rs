@@ -41,8 +41,8 @@ fn forged_issuance_amount_is_rejected() {
     // Forged "confidential issuance amount": the curve point 99*G_LBTC.
     // It is not a valid opening of anything meaningful; no rangeproof is
     // produced for it (TxInWitness::default() has an EMPTY amount_rangeproof).
-    let gen = Generator::new_unblinded(&secp, asset.into_tag());
-    let forged_issuance_commitment = PedersenCommitment::new_unblinded(&secp, 99, gen);
+    let gen = Generator::new_unblinded(asset.into_tag());
+    let forged_issuance_commitment = PedersenCommitment::new_unblinded(99, gen).expect("nonzero amount");
 
     let input = TxIn {
         previous_output: OutPoint::default(),
@@ -84,7 +84,7 @@ fn forged_issuance_amount_is_rejected() {
 #[test]
 fn blinded_issuance_amount_still_verifies() {
     use elements::confidential::ValueBlindingFactor;
-    use rand::thread_rng;
+    use rand::rng;
     use secp256k1_zkp::SecretKey;
 
     let secp = Secp256k1::new();
@@ -106,7 +106,7 @@ fn blinded_issuance_amount_still_verifies() {
     // Blind the issuance amount: this turns it into a confidential commitment
     // and generates the accompanying rangeproof. A zero blinding factor keeps
     // the balance simple (explicit outputs of 1 L-BTC + 10 of the new asset).
-    let mut rng = thread_rng();
+    let mut rng = rng();
     input
         .blind_issuances_with_bfs(
             &secp,

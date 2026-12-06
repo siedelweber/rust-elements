@@ -10,7 +10,6 @@ use bitcoin::block::BlockHashDecoder as GenesisHashDecoder;
 use bitcoin::block::{
     BlockHashDecoderError as GenesisHashDecoderError, BlockHashEncoder as GenesisHashEncoder,
 };
-use bitcoin::hashes::Hash as _;
 use hashes::encoding::UnexpectedEofError;
 
 use crate::{encode, encoding, AssetId};
@@ -197,7 +196,7 @@ pub struct PeginData {
     /// Hash of genesis block of originating blockchain
     pub genesis_hash: bitcoin::BlockHash,
     /// The claim script that we should hash to tweak our address.
-    pub claim_script: bitcoin::ScriptBuf,
+    pub claim_script: bitcoin::ScriptPubKeyBuf,
     /// Mainchain transaction; not parsed to save time/memory since the
     /// parsed transaction is typically not useful without auxiliary
     /// data (e.g. knowing how to compute pegin addresses for the
@@ -212,15 +211,13 @@ pub struct PeginData {
 
 impl PeginData {
     /// Parse the mainchain tx provided as pegin data.
-    pub fn parse_tx(&self) -> Result<bitcoin::Transaction, bitcoin::consensus::encode::Error> {
-        bitcoin::consensus::encode::deserialize(&self.transaction)
+    pub fn parse_tx(&self) -> Result<bitcoin::Transaction, bitcoin::encoding::DecodeError<bitcoin::transaction::TransactionDecoderError>> {
+        bitcoin::encoding::decode_from_slice(&self.transaction)
     }
 
-    /// Parse the merkle inclusion proof provided as pegin data.
-    pub fn parse_merkle_proof(
-        &self,
-    ) -> Result<bitcoin::MerkleBlock, bitcoin::consensus::encode::Error> {
-        bitcoin::consensus::encode::deserialize(&self.merkle_proof)
+    /// Parse the mainchain transaction inclusion proof provided as pegin data.
+    pub fn parse_merkle_proof(&self) -> Result<p2p::merkle_tree::MerkleBlock, encoding::DecodeError<p2p::merkle_tree::MerkleBlockDecoderError>> {
+        encoding::decode_from_slice(&self.merkle_proof)
     }
 }
 
@@ -354,7 +351,7 @@ pub struct PeginDataDecoder {
         >,
         encoding::Decoder3<
             // claim script
-            bitcoin::blockdata::script::ScriptBufDecoder,
+            bitcoin::primitives::script::ScriptPubKeyBufDecoder,
             // transaction
             encoding::ByteVecDecoder,
             // merkle proof
@@ -512,7 +509,9 @@ impl encoding::Decoder for PeginDataDecoder {
                 },
             });
         };
-        let referenced_block = bitcoin::BlockHash::hash(block_header);
+        let referenced_block = bitcoin::BlockHash::from_byte_array(
+            bitcoin::hashes::sha256d::Hash::hash(block_header).to_byte_array()
+        );
 
         Ok(PeginData {
             value: u64::from_le_bytes(value),

@@ -22,10 +22,9 @@ mod witness;
 
 use std::{io, fmt, str, cmp};
 use std::collections::HashMap;
-use std::convert::TryFrom;
+use std::convert::{TryFrom, TryInto};
 
-use bitcoin::{self, VarInt};
-use bitcoin::hashes::Hash as _;
+use crate::encode::VarInt;
 use crate::hashes::{sha256d, HashEngine as _};
 
 use crate::confidential;
@@ -618,7 +617,7 @@ pub struct PegoutData<'txo> {
     /// Genesis hash of the target blockchain
     pub genesis_hash: bitcoin::BlockHash,
     /// Scriptpubkey to create on the target blockchain
-    pub script_pubkey: bitcoin::ScriptBuf,
+    pub script_pubkey: bitcoin::ScriptPubKeyBuf,
     /// Remaining pegout data used by some forks of Elements
     pub extra_data: Vec<&'txo [u8]>,
 }
@@ -715,12 +714,12 @@ impl TxOut {
         iter.next(); // Skip OP_RETURN
 
         // Parse destination chain's genesis block
-        let genesis_hash = bitcoin::BlockHash::from_raw_hash(
-            bitcoin::hashes::Hash::from_slice(iter.next()?.ok()?.push_bytes()?).ok()?
+        let genesis_hash = bitcoin::BlockHash::from_byte_array(
+            iter.next()?.ok()?.push_bytes()?.try_into().ok()?
         );
 
         // Parse destination scriptpubkey
-        let script_pubkey = bitcoin::ScriptBuf::from(iter.next()?.ok()?.push_bytes()?.to_owned());
+        let script_pubkey = bitcoin::ScriptPubKeyBuf::from(iter.next()?.ok()?.push_bytes()?.to_owned());
         if script_pubkey.is_empty() {
             return None;
         }
@@ -1580,7 +1579,7 @@ mod tests {
                 genesis_hash: bitcoin::BlockHash::from_str(
                     "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
                 ).unwrap(),
-                claim_script: bitcoin::ScriptBuf::from(vec![
+                claim_script: bitcoin::ScriptPubKeyBuf::from(vec![
                     0x00, 0x14, 0x1a, 0xb7, 0xf5, 0x99, 0x5c, 0xf0,
                     0xdf, 0xcb, 0x90, 0xcb, 0xb0, 0x2b, 0x63, 0x39,
                     0x7e, 0x53, 0x26, 0xea, 0xe6, 0xfe,
@@ -1645,6 +1644,12 @@ mod tests {
             tx.input[0].witness.pegin_witness,
             PeginWitness::new(tx.input[0].pegin_data().unwrap().clone()),
         );
+        let pegin = tx.input[0].pegin_data().unwrap();
+        let proof = pegin.parse_merkle_proof().unwrap();
+        let mut matches = Vec::new();
+        let mut indexes = Vec::new();
+        proof.extract_matches(&mut matches, &mut indexes).unwrap();
+        assert!(matches.contains(&pegin.parse_tx().unwrap().compute_txid()));
 
         assert_eq!(tx.output.len(), 2);
         assert!(!tx.output[0].is_null_data());
@@ -1694,7 +1699,7 @@ mod tests {
                 genesis_hash: bitcoin::BlockHash::from_str(
                     "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
                 ).unwrap(),
-                script_pubkey: bitcoin::ScriptBuf::from_hex(
+                script_pubkey: bitcoin::ScriptPubKeyBuf::from_hex_no_length_prefix(
                     "76a914bedb324be05d1a1254afeb3e7ef40fea0368bc1e88ac"
                 ).unwrap(),
                 extra_data: vec![

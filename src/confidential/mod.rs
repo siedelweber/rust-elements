@@ -325,7 +325,7 @@ mod tests {
     fn commitments() {
         let x = Value::from_commitment(&VALUE_COMMITMENT1).unwrap();
         let commitment = x.commitment().unwrap();
-        let mut commitment = commitment.serialize();
+        let mut commitment = commitment.to_byte_array();
         assert_eq!(x, Value::from_commitment(&commitment[..]).unwrap());
         commitment[0] = 42;
         assert!(Value::from_commitment(&commitment[..]).is_err());
@@ -333,7 +333,7 @@ mod tests {
 
         let x = Asset::from_commitment(&ASSET_COMMITMENT1).unwrap();
         let commitment = x.commitment().unwrap();
-        let mut commitment = commitment.serialize();
+        let mut commitment = commitment.to_byte_array();
         assert_eq!(x, Asset::from_commitment(&commitment[..]).unwrap());
         commitment[0] = 42;
         assert!(Asset::from_commitment(&commitment[..]).is_err());

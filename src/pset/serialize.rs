@@ -17,7 +17,7 @@
 //! Defines traits used for (de)serializing PSET values into/from raw
 //! bytes in PSET key-value pairs.
 
-use std::io;
+use std::{convert::TryInto, io};
 
 use crate::confidential::{self, AssetBlindingFactor};
 use crate::encode::{
@@ -26,8 +26,10 @@ use crate::encode::{
 use crate::hashes::{hash160, ripemd160, sha256, sha256d, Hash};
 use crate::{AssetBlindingNonce, AssetEntropy, AssetId, BlockHash, RangeProof, Script, SurjectionProof, Transaction, TxOut, Txid};
 use bitcoin;
-use bitcoin::bip32::{ChildNumber, Fingerprint, KeySource};
-use bitcoin::{key::XOnlyPublicKey, PublicKey};
+use bitcoin::bip32::{ChildNumber, Fingerprint};
+use crate::pset::KeySource;
+use bitcoin::PublicKey;
+use secp256k1_zkp::XOnlyPublicKey;
 use internals::slice::SliceExt;
 use secp256k1_zkp;
 
@@ -84,12 +86,12 @@ impl_pset_hash_de_serialize!(TapNodeHash);
 // required for pegin bitcoin::Transactions
 impl Deserialize for bitcoin::Transaction {
     fn deserialize(bytes: &[u8]) -> Result<Self, encode::Error> {
-        Ok(bitcoin::consensus::encode::deserialize(bytes)?)
+        Ok(bitcoin::encoding::decode_from_slice(bytes)?)
     }
 }
 impl Serialize for bitcoin::Transaction {
     fn serialize(&self) -> Vec<u8> {
-        bitcoin::consensus::encode::serialize(self)
+        bitcoin::encoding::encode_to_vec(self)
     }
 }
 
@@ -138,9 +140,7 @@ impl Deserialize for Script {
 
 impl Serialize for PublicKey {
     fn serialize(&self) -> Vec<u8> {
-        let mut buf = Vec::new();
-        self.write_into(&mut buf).expect("vecs don't error");
-        buf
+        self.to_vec()
     }
 }
 
@@ -154,7 +154,7 @@ impl Serialize for KeySource {
     fn serialize(&self) -> Vec<u8> {
         let mut rv: Vec<u8> = Vec::with_capacity(key_source_len(self));
 
-        rv.append(&mut self.0.to_bytes().to_vec());
+        rv.extend_from_slice(self.0.as_ref());
 
         for cnum in &self.1 {
             rv.append(&mut serialize(&u32::from(*cnum)));
@@ -229,26 +229,28 @@ impl Deserialize for confidential::Value {
 
 impl Serialize for secp256k1_zkp::PedersenCommitment {
     fn serialize(&self) -> Vec<u8> {
-        self.serialize().to_vec()
+        self.to_byte_array().to_vec()
     }
 }
 
 impl Deserialize for secp256k1_zkp::PedersenCommitment {
     fn deserialize(bytes: &[u8]) -> Result<Self, encode::Error> {
-        let comm = secp256k1_zkp::PedersenCommitment::from_slice(bytes)?;
+        let bytes = bytes.try_into().map_err(|_| encode::Error::ParseFailed("invalid commitment length"))?;
+        let comm = secp256k1_zkp::PedersenCommitment::from_byte_array(bytes)?;
         Ok(comm)
     }
 }
 
 impl Serialize for secp256k1_zkp::Generator {
     fn serialize(&self) -> Vec<u8> {
-        self.serialize().to_vec()
+        self.to_byte_array().to_vec()
     }
 }
 
 impl Deserialize for secp256k1_zkp::Generator {
     fn deserialize(bytes: &[u8]) -> Result<Self, encode::Error> {
-        let comm = secp256k1_zkp::Generator::from_slice(bytes)?;
+        let bytes = bytes.try_into().map_err(|_| encode::Error::ParseFailed("invalid generator length"))?;
+        let comm = secp256k1_zkp::Generator::from_byte_array(bytes)?;
         Ok(comm)
     }
 }
@@ -299,13 +301,13 @@ impl Deserialize for SurjectionProof {
 // Taproot related ser/deser
 impl Serialize for XOnlyPublicKey {
     fn serialize(&self) -> Vec<u8> {
-        XOnlyPublicKey::serialize(self).to_vec()
+        XOnlyPublicKey::to_byte_array(self).to_vec()
     }
 }
 
 impl Deserialize for XOnlyPublicKey {
     fn deserialize(bytes: &[u8]) -> Result<Self, encode::Error> {
-        XOnlyPublicKey::from_slice(bytes)
+        XOnlyPublicKey::from_byte_array(bytes.try_into().map_err(|_| encode::Error::ParseFailed("Invalid xonly public key"))?)
             .map_err(|_| encode::Error::ParseFailed("Invalid xonly public key"))
     }
 }
@@ -322,13 +324,15 @@ impl Deserialize for schnorr::SchnorrSig {
             65 => {
                 let hash_ty = SchnorrSighashType::from_u8(bytes[64])
                     .ok_or(encode::Error::ParseFailed("Invalid Sighash type"))?;
-                let sig = secp256k1_zkp::schnorr::Signature::from_slice(&bytes[..64])
-                    .map_err(|_| encode::Error::ParseFailed("Invalid Schnorr signature"))?;
+                let sig = secp256k1_zkp::schnorr::Signature::from_byte_array(
+                    bytes[..64].try_into().map_err(|_| encode::Error::ParseFailed("Invalid Schnorr signature"))?
+                );
                 Ok(schnorr::SchnorrSig { sig, hash_ty })
             }
             64 => {
-                let sig = secp256k1_zkp::schnorr::Signature::from_slice(&bytes[..64])
-                    .map_err(|_| encode::Error::ParseFailed("Invalid Schnorr signature"))?;
+                let sig = secp256k1_zkp::schnorr::Signature::from_byte_array(
+                    bytes[..64].try_into().map_err(|_| encode::Error::ParseFailed("Invalid Schnorr signature"))?
+                );
                 Ok(schnorr::SchnorrSig {
                     sig,
                     hash_ty: SchnorrSighashType::Default,
@@ -341,7 +345,7 @@ impl Deserialize for schnorr::SchnorrSig {
 
 impl Serialize for (XOnlyPublicKey, TapLeafHash) {
     fn serialize(&self) -> Vec<u8> {
-        let ser_pk = self.0.serialize();
+        let ser_pk = self.0.to_byte_array();
         let mut buf = Vec::with_capacity(ser_pk.len() + TapLeafHash::LEN);
         buf.extend(&ser_pk);
         buf.extend(&self.1.to_byte_array());

@@ -33,9 +33,9 @@ use crate::pset::serialize;
 use crate::pset::{self, error, Error};
 use crate::{transaction::SighashTypeParseError, SchnorrSighashType};
 use crate::{AssetBlindingNonce, AssetIssuance, BlockHash, EcdsaSighashType, PeginWitness, RangeProof, Script, Transaction, TxIn, TxOut, Txid, SurjectionProof};
-use bitcoin::bip32::KeySource;
-use bitcoin::{PublicKey, key::XOnlyPublicKey};
-use secp256k1_zkp;
+use crate::pset::KeySource;
+use bitcoin::PublicKey;
+use secp256k1_zkp::{self, XOnlyPublicKey};
 
 use crate::{OutPoint, Sequence};
 

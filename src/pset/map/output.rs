@@ -24,9 +24,9 @@ use crate::pset::raw;
 use crate::pset::Error;
 use crate::{confidential, pset};
 use crate::{encode, RangeProof, Script, SurjectionProof, TxOutWitness};
-use bitcoin::bip32::KeySource;
-use bitcoin::{key::XOnlyPublicKey, PublicKey};
-use secp256k1_zkp::{self, Generator};
+use crate::pset::KeySource;
+use bitcoin::PublicKey;
+use secp256k1_zkp::{self, Generator, XOnlyPublicKey};
 
 use crate::issuance;
 
@@ -210,15 +210,9 @@ impl Output {
             confidential::Asset::Confidential(comm) => rv.asset_comm = Some(comm),
         }
         if txout.is_partially_blinded() {
-            rv.ecdh_pubkey = txout.nonce.commitment().map(|pk| PublicKey {
-                inner: pk,
-                compressed: true, // always serialize none as compressed pk
-            });
+            rv.ecdh_pubkey = txout.nonce.commitment().map(PublicKey::from_secp);
         } else {
-            rv.blinding_key = txout.nonce.commitment().map(|pk| PublicKey {
-                inner: pk,
-                compressed: true, // always serialize none as compressed pk
-            });
+            rv.blinding_key = txout.nonce.commitment().map(PublicKey::from_secp);
         }
         rv.script_pubkey = txout.script_pubkey;
         rv.value_rangeproof = if txout.witness.rangeproof.is_empty() {
@@ -250,7 +244,7 @@ impl Output {
             nonce: self
                 .ecdh_pubkey
                 .or(self.blinding_key)
-                .map(|pk| confidential::Nonce::from(pk.inner))
+                .map(|pk| confidential::Nonce::from(super::super::zkp_public_key(&pk)))
                 .unwrap_or_default(),
             script_pubkey: self.script_pubkey.clone(),
             witness: TxOutWitness {
@@ -656,18 +650,18 @@ mod tests {
         assert_eq!(explicit.to_txout().nonce, Nonce::Null);
 
         let marked = Output::new_explicit(Script::new(), 1000, asset, Some(blinding_key));
-        assert_eq!(marked.to_txout().nonce, Nonce::from(blinding_key.inner));
+        assert_eq!(marked.to_txout().nonce, Nonce::from(secp256k1_zkp::PublicKey::from_slice(&blinding_key.serialize()).unwrap()));
 
         let blinded = Output {
             ecdh_pubkey: Some(ecdh_pubkey),
             ..marked.clone()
         };
-        assert_eq!(blinded.to_txout().nonce, Nonce::from(ecdh_pubkey.inner));
+        assert_eq!(blinded.to_txout().nonce, Nonce::from(secp256k1_zkp::PublicKey::from_slice(&ecdh_pubkey.serialize()).unwrap()));
 
         let unmarked = Output {
             blinding_key: None,
             ..blinded
         };
-        assert_eq!(unmarked.to_txout().nonce, Nonce::from(ecdh_pubkey.inner));
+        assert_eq!(unmarked.to_txout().nonce, Nonce::from(secp256k1_zkp::PublicKey::from_slice(&ecdh_pubkey.serialize()).unwrap()));
     }
 }

@@ -56,6 +56,14 @@ pub use self::error::{Error, PsetBlindError, PsetHash};
 use self::map::Map;
 pub use self::map::{Global, GlobalTxData, Input, Output, PsbtSighashType, TapTree};
 
+/// A key's master fingerprint and derivation path in a PSET.
+pub type KeySource = (bitcoin::bip32::Fingerprint, bitcoin::bip32::RelativeDerivationPath);
+
+fn zkp_public_key(key: &bitcoin::PublicKey) -> secp256k1_zkp::PublicKey {
+    // A validated Bitcoin public key's serialization is always a valid secp256k1 point.
+    secp256k1_zkp::PublicKey::from_slice(&key.serialize()).expect("validated public key")
+}
+
 /// A Partially Signed Transaction.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartiallySignedTransaction {
@@ -329,7 +337,7 @@ impl PartiallySignedTransaction {
                 },
                 nonce: out
                     .ecdh_pubkey
-                    .map(|x| confidential::Nonce::from(x.inner))
+                    .map(|x| confidential::Nonce::from(zkp_public_key(&x)))
                     .unwrap_or_default(),
                 script_pubkey: out.script_pubkey.clone(),
                 witness: TxOutWitness {
@@ -523,7 +531,7 @@ impl PartiallySignedTransaction {
                     secp,
                     self.outputs[i]
                         .blinding_key
-                        .map(|x| x.inner)
+                        .map(|x| zkp_public_key(&x))
                         .ok_or(PsetBlindError::MustHaveExplicitTxOut(i))?,
                     &surject_inputs,
                 )
@@ -540,10 +548,7 @@ impl PartiallySignedTransaction {
                 self.outputs[i].amount_comm = txout.value.commitment();
                 self.outputs[i].asset_comm = txout.asset.commitment();
                 self.outputs[i].ecdh_pubkey =
-                    txout.nonce.commitment().map(|pk| bitcoin::PublicKey {
-                        inner: pk,
-                        compressed: true,
-                    });
+                    txout.nonce.commitment().map(bitcoin::PublicKey::from_secp);
                 let asset_id = self.outputs[i]
                     .asset
                     .ok_or(PsetBlindError::MustHaveExplicitTxOut(i))?;
@@ -676,7 +681,7 @@ impl PartiallySignedTransaction {
         let blind_res = exp_value.blind(
             secp,
             final_vbf,
-            receiver_blinding_pk.inner,
+            zkp_public_key(receiver_blinding_pk),
             ephemeral_sk,
             spk,
             &msg,
@@ -693,10 +698,7 @@ impl PartiallySignedTransaction {
             self.outputs[last_out_index].amount_comm = value_commitment.commitment();
             self.outputs[last_out_index].asset_comm = out_asset_commitment.commitment();
             self.outputs[last_out_index].ecdh_pubkey =
-                nonce.commitment().map(|pk| bitcoin::PublicKey {
-                    inner: pk,
-                    compressed: true,
-                });
+                nonce.commitment().map(bitcoin::PublicKey::from_secp);
             let asset_id = self.outputs[last_out_index]
                 .asset
                 .ok_or(PsetBlindError::MustHaveExplicitTxOut(last_out_index))?;
@@ -803,6 +805,30 @@ mod tests {
     use crate::OutPoint;
     use hex::DisplayHex as _;
 
+    #[test]
+    fn odd_taproot_key_round_trip() {
+        use secp256k1_zkp::{Keypair, Parity, XOnlyPublicKey};
+
+        let key = (1u8..=u8::MAX)
+            .find_map(|byte| {
+                let secret = SecretKey::from_secret_bytes([byte; 32]).ok()?;
+                let pair = Keypair::from_secret_key(&secret);
+                let (key, parity) = XOnlyPublicKey::from_keypair(&pair);
+                (parity == Parity::Odd).then_some(key)
+            })
+            .expect("an odd-y test key");
+
+        let mut pset = PartiallySignedTransaction::new_v2();
+        let mut input = Input::from_prevout(OutPoint::default());
+        input.tap_internal_key = Some(key);
+        input.tap_key_origins.insert(key, (vec![], Default::default()));
+        pset.add_input(input);
+        let bytes = encode::serialize(&pset);
+        let parsed: PartiallySignedTransaction = encode::deserialize(&bytes).unwrap();
+        assert_eq!(parsed, pset);
+        assert!(parsed.inputs()[0].tap_key_origins.contains_key(&key));
+    }
+
     #[track_caller]
     fn tx_pset_rtt(tx_hex: &str) {
         let tx: Transaction =
@@ -871,7 +897,7 @@ mod tests {
             value_bf: ValueBlindingFactor::from_str(v["amountblinder"].as_str().unwrap()).unwrap(),
             value: bitcoin::Amount::from_str_in(
                 v["amount"].as_str().unwrap(),
-                bitcoin::Denomination::Bitcoin,
+                bitcoin::amount::Denomination::Bitcoin,
             )
             .unwrap()
             .to_sat(),
@@ -1077,7 +1103,7 @@ mod tests {
                 policy,
                 btc_txout_secrets.value_bf,
                 btc_txout_secrets.asset_bf,
-            ),
+            ).unwrap(),
             script_pubkey: script.clone(),
             ..TxOut::default()
         };
