@@ -31,6 +31,7 @@ fn gen_keypair(
     _secp: &secp256k1_zkp::Secp256k1<secp256k1_zkp::All>,
     rng: &mut rngs::ThreadRng,
 ) -> (XOnlyPublicKey, Keypair) {
+    #[allow(deprecated)]
     let keypair = Keypair::new(rng);
     let (pk, _) = XOnlyPublicKey::from_keypair(&keypair);
     (pk, keypair)
@@ -67,6 +68,7 @@ fn funded_tap_txout(
     let (internal_pk, internal_keypair) = gen_keypair(secp, &mut rng());
 
     let (blind_sk, blind_pk) = if blind {
+        #[allow(deprecated)]
         let sk = secp256k1_zkp::SecretKey::new(&mut rng());
         let pk = secp256k1_zkp::PublicKey::from_secret_key(&sk);
         (Some(sk), Some(pk))
@@ -180,6 +182,7 @@ fn taproot_spend_test(
 
     if blind_tx {
         // set the nNonce as some confidential key to mark the output for blinding
+        #[allow(deprecated)]
         let sk = secp256k1_zkp::SecretKey::new(&mut rng());
         let pk = secp256k1_zkp::PublicKey::from_secret_key(&sk);
         tx.output[0].nonce = confidential::Nonce::Confidential(pk);

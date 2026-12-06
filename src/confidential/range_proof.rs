@@ -75,18 +75,20 @@ impl RangeProof {
         asset_gen: Generator,
         vbf: ValueBlindingFactor,
     ) -> Result<Self, secp256k1_zkp::Error> {
+        #[allow(deprecated)]
+        let nonce = SecretKey::new(rng);
         secp256k1_zkp::RangeProof::new(
             secp,
-            explicit_val,        // min_value
-            value_commit,        // value_commit
-            explicit_val,        // value
-            vbf.into_inner(),    // blinding factor
-            &[],                 // message
-            &[],                 // add commitment
-            SecretKey::new(rng), // nonce
-            -1,                  // exp
-            0,                   // min bits
-            asset_gen,           // additional gen
+            explicit_val,     // min_value
+            value_commit,     // value_commit
+            explicit_val,     // value
+            vbf.into_inner(), // blinding factor
+            &[],              // message
+            &[],              // add commitment
+            nonce,
+            -1,        // exp
+            0,         // min bits
+            asset_gen, // additional gen
         )
         .map(|inner| Self { inner: Some(Box::new(inner)) })
     }

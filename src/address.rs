@@ -474,7 +474,7 @@ impl Address {
                 (
                 Some(
                     secp256k1_zkp::PublicKey::from_slice(pk)
-                        .map_err(AddressError::InvalidBlindingPubKey)?,
+                        .map_err(|_| AddressError::InvalidBlindingPubKey(bitcoin::secp256k1::Error::InvalidPublicKey))?,
                     ),
                     rest.to_vec(),
                 )
@@ -510,7 +510,7 @@ impl Address {
             let (pubkey, hash) = pubkey_and_hash.split_array::<33, 20>();
 
             let blinding_pubkey = secp256k1_zkp::PublicKey::from_slice(pubkey)
-                .map_err(AddressError::InvalidBlindingPubKey)?;
+                .map_err(|_| AddressError::InvalidBlindingPubKey(bitcoin::secp256k1::Error::InvalidPublicKey))?;
 
             (prefix, Some(blinding_pubkey), hash)
         } else {

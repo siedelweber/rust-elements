@@ -647,6 +647,7 @@ impl TxOut {
         let asset_bf = AssetBlindingFactor::new(rng);
         let value_bf = ValueBlindingFactor::new(rng);
         let out_secrets = TxOutSecrets::new(asset, asset_bf, value, value_bf);
+        #[allow(deprecated)]
         let ephemeral_sk = SecretKey::new(rng);
 
         let txout = Self::with_txout_secrets(
@@ -817,6 +818,7 @@ impl TxOut {
         C: Signing,
     {
         let out_abf = AssetBlindingFactor::new(rng);
+        #[allow(deprecated)]
         let ephemeral_sk = SecretKey::new(rng);
 
         let (txout, out_vbf) = TxOut::with_secrets_last(
@@ -1042,7 +1044,9 @@ impl TxIn {
     > {
         let issue_vbf = ValueBlindingFactor::new(rng);
         let token_vbf = ValueBlindingFactor::new(rng);
+        #[allow(deprecated)]
         let issue_sk = SecretKey::new(rng);
+        #[allow(deprecated)]
         let token_sk = SecretKey::new(rng);
         self.blind_issuances_with_bfs(secp, issue_vbf, token_vbf, issue_sk, token_sk)?;
         Ok((issue_vbf, issue_sk, token_vbf, token_sk))
@@ -1530,8 +1534,10 @@ mod tests {
         let value = 10;
 
         let (address, blinding_sk) = {
+            #[allow(deprecated)]
             let sk = SecretKey::new(&mut rng());
             let pk = PublicKey::from_private_key(&PrivateKey::from_secp(sk));
+            #[allow(deprecated)]
             let blinding_sk = SecretKey::new(&mut rng());
             let blinding_pk = PublicKey::from_private_key(&PrivateKey::from_secp(blinding_sk));
             (
@@ -1615,10 +1621,12 @@ mod tests {
         ).is_err());
 
         let message = RangeProofMessage::new(asset, AssetBlindingFactor::zero());
+        #[allow(deprecated)]
+        let nonce = SecretKey::new(&mut rng());
         let result = Value::Explicit(0).blind_with_shared_secret(
             SECP256K1,
             zero,
-            SecretKey::new(&mut rng()),
+            nonce,
             &Script::default(),
             &message,
         );
@@ -1767,6 +1775,8 @@ mod tests {
         let gen = Generator::new_unblinded(asset.into_tag());
         let comm = blinded_value.commitment().unwrap();
         // Unlike `blind_value_proof`, this commits to `spk`, so it is valid for `blinded_value_out`.
+        #[allow(deprecated)]
+        let nonce = SecretKey::new(&mut rng());
         let rangeproof = RangeProof::new(
             SECP256K1,
             90,
@@ -1775,7 +1785,7 @@ mod tests {
             vbf.into_inner(),
             &[],
             spk.as_bytes(),
-            SecretKey::new(&mut rng()),
+            nonce,
             -1,
             0,
             gen,

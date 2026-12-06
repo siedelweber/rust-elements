@@ -107,13 +107,17 @@ fn blinded_issuance_amount_still_verifies() {
     // and generates the accompanying rangeproof. A zero blinding factor keeps
     // the balance simple (explicit outputs of 1 L-BTC + 10 of the new asset).
     let mut rng = rng();
+    #[allow(deprecated)]
+    let issue_sk = SecretKey::new(&mut rng);
+    #[allow(deprecated)]
+    let token_sk = SecretKey::new(&mut rng);
     input
         .blind_issuances_with_bfs(
             &secp,
             ValueBlindingFactor::zero(),
             ValueBlindingFactor::zero(),
-            SecretKey::new(&mut rng),
-            SecretKey::new(&mut rng),
+            issue_sk,
+            token_sk,
         )
         .unwrap();
     assert!(input.asset_issuance.amount.is_confidential());

@@ -45,6 +45,7 @@ impl Nonce {
         secp: &Secp256k1<C>,
         receiver_blinding_pk: &ConfInner,
     ) -> (Self, SecretKey) {
+        #[allow(deprecated)]
         let ephemeral_sk = SecretKey::new(rng);
         Self::with_ephemeral_sk(secp, ephemeral_sk, receiver_blinding_pk)
     }
@@ -98,7 +99,10 @@ impl Nonce {
 
     /// Create from commitment.
     pub fn from_commitment(bytes: &[u8]) -> Result<Self, encode::Error> {
-        Ok(Self::Confidential(ConfInner::from_slice(bytes)?))
+        Ok(Self::Confidential(
+            ConfInner::from_slice(bytes)
+                .map_err(|_| bitcoin::secp256k1::Error::InvalidPublicKey)?,
+        ))
     }
 
     /// Check if the object is null.
@@ -182,7 +186,10 @@ impl Decodable for Nonce {
             }
             p if p == CONF_PREFIX_1 || p == CONF_PREFIX_2 => {
                 d.read_exact(&mut buf[1..])?;
-                Ok(Self::Confidential(ConfInner::from_slice(&buf)?))
+                Ok(Self::Confidential(
+                    ConfInner::from_slice(&buf)
+                        .map_err(|_| bitcoin::secp256k1::Error::InvalidPublicKey)?,
+                ))
             }
             p => Err(encode::Error::InvalidConfidentialPrefix(p)),
         }
@@ -301,7 +308,7 @@ decoder_state_machine! {
                 bytes[0] = prefix;
                 bytes[1..].copy_from_slice(&x_coord);
                 let gen = ConfInner::from_slice(&bytes)
-                    .map_err(DecoderErrorInner::InvalidCommitment)?;
+                    .map_err(|_| DecoderErrorInner::InvalidCommitment(bitcoin::secp256k1::Error::InvalidPublicKey))?;
                 Ok(DecoderInner::Done(Nonce::Confidential(gen)))
             }
         },

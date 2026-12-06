@@ -670,7 +670,7 @@ impl ControlBlock {
             .expect("Parity is a single bit because it is masked by 0x01");
         let leaf_version = LeafVersion::from_u8(sl[0] & TAPROOT_LEAF_MASK)?;
         let internal_key = UntweakedPublicKey::from_byte_array(sl[1..TAPROOT_CONTROL_BASE_SIZE].try_into().expect("checked control block size"))
-            .map_err(TaprootError::InvalidInternalKey)?;
+            .map_err(|_| TaprootError::InvalidInternalKey(bitcoin::secp256k1::Error::InvalidPublicKey))?;
         let merkle_branch = TaprootMerkleBranch::from_slice(&sl[TAPROOT_CONTROL_BASE_SIZE..])?;
         Ok(ControlBlock {
             leaf_version,

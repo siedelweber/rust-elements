@@ -675,6 +675,7 @@ impl PartiallySignedTransaction {
         let receiver_blinding_pk = &self.outputs[last_out_index]
             .blinding_key
             .ok_or(PsetBlindError::MustHaveExplicitTxOut(last_out_index))?;
+        #[allow(deprecated)]
         let ephemeral_sk = SecretKey::new(rng);
         let spk = &self.outputs[last_out_index].script_pubkey;
         let msg = RangeProofMessage::new(asset_id, out_abf);
