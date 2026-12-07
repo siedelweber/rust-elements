@@ -29,11 +29,11 @@ base64 = ["bitcoin/base64"]
 
 [dependencies]
 bech32 = "0.11.0"
-bitcoin = { version = "0.33.0-beta", git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc", default-features = false, features = [ "std" ] }
-encoding = { package = "bitcoin-consensus-encoding", version = "1.3.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc", default-features = false, features = [ "hex", "std" ] }
-hashes = { package = "bitcoin_hashes", version = "1.2.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc", features = [ "hex" ] }
-internals = { package = "bitcoin-internals", version = "0.8.2", git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc" }
-p2p = { package = "bitcoin-p2p-messages", version = "0.1.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc", default-features = false, features = [ "std" ] }
+bitcoin = { version = "0.33.0-beta", git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a", default-features = false, features = [ "std" ] }
+encoding = { package = "bitcoin-consensus-encoding", version = "1.3.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a", default-features = false, features = [ "hex", "std" ] }
+hashes = { package = "bitcoin_hashes", version = "1.2.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a", features = [ "hex" ] }
+internals = { package = "bitcoin-internals", version = "0.8.2", git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a" }
+p2p = { package = "bitcoin-p2p-messages", version = "0.1.0", git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a", default-features = false, features = [ "std" ] }
 secp256k1-zkp = { version = "0.12.0", git = "https://github.com/siedelweber/rust-secp256k1-zkp", rev = "82bf440ae43747589247e4e3c8e4e42e601e3add", features = ["global-context", "hashes"] }
 
 # Used for ContractHash::from_json_contract.
@@ -66,7 +66,7 @@ name = "tx"
 members = ["elementsd-tests", "fuzz"]
 
 [patch.crates-io]
-bitcoin_hashes = { git = "https://github.com/siedelweber/rust-bitcoin", rev = "8322c5862025761c24e7108aa1564dcda9b7cfcc" }
+bitcoin_hashes = { git = "https://github.com/siedelweber/rust-bitcoin", rev = "e78b19e36be6f198c117e174519edb9ac5e8592a" }
 secp256k1 = { git = "https://github.com/siedelweber/rust-secp256k1", rev = "bb5d882fef10d460e39992e5351e5b5095e5b429" }
 secp256k1-sys = { git = "https://github.com/siedelweber/rust-secp256k1", rev = "bb5d882fef10d460e39992e5351e5b5095e5b429" }
 
