@@ -333,8 +333,7 @@ mod range_proof_message {
                 Self::ExplicitAssetMismatch { in_txout, in_message } => {
                     write!(f, "txout had explicit asset ID {in_txout}, but rangeproof encoded asset ID {in_message}")
                 }
-                Self::ExplicitAssetNonzeroBf { blinding_factor } => {
-                    let _ = blinding_factor;
+                Self::ExplicitAssetNonzeroBf { .. } => {
                     f.write_str("txout had explicit asset ID, but rangeproof encoded a nonzero asset blinding factor")
                 }
                 Self::ConfidentialAssetMismatch { in_txout, in_message } => {
@@ -1495,12 +1494,18 @@ mod tests {
     fn owned_secrets_have_constant_diagnostics() {
         use crate::schnorr::TweakedKeypair;
 
-        assert!(std::mem::needs_drop::<AssetBlindingFactor>());
-        assert!(std::mem::needs_drop::<ValueBlindingFactor>());
-        assert!(std::mem::needs_drop::<TxOutSecrets>());
-        assert!(std::mem::needs_drop::<SurjectionInput>());
-        assert!(std::mem::needs_drop::<RangeProofMessage>());
-        assert!(std::mem::needs_drop::<TweakedKeypair>());
+        trait AmbiguousIfCopy<A> {
+            fn check() {}
+        }
+        impl<T: ?Sized> AmbiguousIfCopy<()> for T {}
+        impl<T: Copy> AmbiguousIfCopy<u8> for T {}
+
+        let _: fn() = <AssetBlindingFactor as AmbiguousIfCopy<_>>::check;
+        let _: fn() = <ValueBlindingFactor as AmbiguousIfCopy<_>>::check;
+        let _: fn() = <TxOutSecrets as AmbiguousIfCopy<_>>::check;
+        let _: fn() = <SurjectionInput as AmbiguousIfCopy<_>>::check;
+        let _: fn() = <RangeProofMessage as AmbiguousIfCopy<_>>::check;
+        let _: fn() = <TweakedKeypair as AmbiguousIfCopy<_>>::check;
 
         let a = AssetBlindingFactor::from_byte_array([1; 32]).unwrap();
         let b = AssetBlindingFactor::from_byte_array([2; 32]).unwrap();

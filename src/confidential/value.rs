@@ -335,8 +335,12 @@ impl AddAssign for BlindingFactor {
             // is when the keys add up to zero since we have already checked
             // keys are in valid secret keys
             match sk.add_secret_tweak(&sk2) {
-                Ok(sk_tweaked) =>
-                    *self = Self::from_slice(&sk_tweaked.to_secret_bytes()).expect("Valid Tweak"),
+                Ok(sk_tweaked) => {
+                    *self = Self(
+                        SecretTweak::from_secret_bytes(sk_tweaked.to_secret_bytes())
+                            .expect("Valid Tweak"),
+                    );
+                }
                 Err(_) => *self = Self::zero(),
             }
         }
@@ -356,7 +360,7 @@ impl Neg for BlindingFactor {
         } else {
             let sk = SecretKey::from_secret_bytes(bytes).expect("Valid key").negate();
             secp256k1_zkp::ffi::non_secure_erase_impl(&mut bytes, [0u8; 32]);
-            Self::from_slice(&sk.to_secret_bytes()).expect("Valid Tweak")
+            Self(SecretTweak::from_secret_bytes(sk.to_secret_bytes()).expect("Valid Tweak"))
         }
     }
 }
@@ -378,7 +382,12 @@ impl str::FromStr for BlindingFactor {
 impl Serialize for BlindingFactor {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         if s.is_human_readable() {
-            s.serialize_str(&self.to_hex_string())
+            let mut hex = self.to_hex_string().into_bytes();
+            let result = s.serialize_str(core::str::from_utf8(&hex).expect("hex is valid UTF-8"));
+            for byte in &mut hex {
+                secp256k1_zkp::ffi::non_secure_erase_impl(byte, 0u8);
+            }
+            result
         } else {
             let mut bytes = self.to_secret_bytes();
             let result = s.serialize_bytes(&bytes);

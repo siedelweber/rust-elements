@@ -302,7 +302,12 @@ impl str::FromStr for BlindingFactor {
 impl Serialize for BlindingFactor {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         if s.is_human_readable() {
-            s.serialize_str(&self.to_hex_string())
+            let mut hex = self.to_hex_string().into_bytes();
+            let result = s.serialize_str(core::str::from_utf8(&hex).expect("hex is valid UTF-8"));
+            for byte in &mut hex {
+                secp256k1_zkp::ffi::non_secure_erase_impl(byte, 0u8);
+            }
+            result
         } else {
             let mut bytes = self.to_secret_bytes();
             let result = s.serialize_bytes(&bytes);

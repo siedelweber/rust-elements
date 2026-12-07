@@ -23,8 +23,8 @@
   instead of `Tweak`.
 * `RangeProofMessageError::ExplicitAssetNonzeroBf` keeps its field, but its `Display` no longer
   prints the blinding factor.
-* Blinding factor parsing and encoding, range-proof messages, nonce shared secrets and the
-  message `TxOut::unblind` rewinds erase their local buffers after use.
+* Blinding factor parsing, encoding and arithmetic, range-proof messages, nonce shared secrets
+  and the message `TxOut::unblind` rewinds erase their local buffers after use.
 
 # 0.27.0 - 2026-07-28
 

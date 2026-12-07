@@ -693,8 +693,6 @@ impl PartiallySignedTransaction {
         let (value_commitment, nonce, rangeproof) =
             blind_res.map_err(|e| PsetBlindError::ConfidentialTxOutError(last_out_index, e))?;
         let location = CtLocation{ input_index: last_out_index, ty: CtLocationType::Input};
-        ret.insert(location, (out_abf.clone(), final_vbf.clone(), ephemeral_sk));
-
         // mutate the pset
         {
             self.outputs[last_out_index].value_rangeproof = Some(rangeproof);
@@ -724,6 +722,7 @@ impl PartiallySignedTransaction {
 
             self.global.scalars.clear();
         }
+        ret.insert(location, (out_abf, final_vbf, ephemeral_sk));
         Ok(ret)
     }
 }
