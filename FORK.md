@@ -11,10 +11,11 @@ This `patch-1f720fe9` branch is a linear series above upstream `1f720fe9d4e0570b
 - `de22a6034defcc19fdeb1555f8b9fb85d0bf24c2` erases scoped factor, message and nonce arrays after use and borrows retained secrets in blinding and PSET paths; `TxOut::unblind` erases the rewound opening message after parsing it.
 - `d3829e738ed174a8a5bf313b177fb9ef5f1e534b` erases factor arithmetic and human-readable serialization temporaries without changing their wire values; `src/confidential/asset.rs` and `src/confidential/value.rs` hold the serialization paths.
 - `18a37771e1dea2b008e752541afbac7aef7c614c` re-pins the bitcoin packages in `Cargo.toml` and `Cargo-recent.lock` to their series rebased on upstream master; no Rust source changes.
+- `5e8630c8dd8fafcd00a69f7c49df13b6f3bd959f` moves the secp256k1, zkp and bitcoin source pins together to their current fork series, keeping one source per package in `Cargo.toml` and `Cargo-recent.lock`.
 
 ## Source and notices
 
-This repository contains Rust sources and no bundled secp256k1 or zkp C tree; `Cargo.toml` pins the separate secp, zkp and rust-bitcoin forks at `bb5d882fef10d460e39992e5351e5b5095e5b429`, `82bf440ae43747589247e4e3c8e4e42e601e3add` and `e78b19e36be6f198c117e174519edb9ac5e8592a`, revisions on those forks' branches; the record each of those branches carries describes its sources and patches.
+This repository contains Rust sources and no bundled secp256k1 or zkp C tree; `Cargo.toml` pins the separate secp, zkp and rust-bitcoin forks at `8e970eb7d90277a67349b8e35c472e2c62da0973`, `616c6138d37163b409a67b36cf61f81573f966cc` and `e3cc0b028a6017e88b9eaeff6adabc51a672ecb5`, revisions on those forks' branches; the record each of those branches carries describes its sources and patches.
 
 The root `LICENSE` and `Cargo.toml` state CC0-1.0; source-local notices remain with their files.
 
