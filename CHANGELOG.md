@@ -3,11 +3,13 @@
 * Build against the updated secp256k1, secp256k1-zkp and bitcoin forks, whose secret keys and
   blinding factors are owned values that erase themselves when dropped.
 * The re-exported `bitcoin`, `encoding`, `hashes` and `p2p` crates come from the rust-bitcoin fork
-  rebased onto upstream master `37c15a24`, at the same package versions. They carry upstream's
+  rebased onto upstream master `d5d2043a`, at the same package versions. They carry upstream's
   changes since `0a55e317`, among them `bip32::EncodedXpriv` and `bip32::EncodedXpub`,
   `bitcoin-taproot-primitives` 0.2.0, no `Deserialize` for `key::TweakedKeypair`, no `Default`
-  for `block::Version`, and `script::ScriptBufExt::push_instruction` pushing its data as-is
-  rather than as a numeric opcode. rust-elements' own API is unchanged.
+  for `block::Version`, `script::ScriptBufExt::push_instruction` pushing its data as-is
+  rather than as a numeric opcode, the Serde representation of ECDSA and Taproot
+  signatures as their Bitcoin signature encoding, and `key_expression::PublicKeyExpression`.
+  rust-elements' own API is unchanged.
 * `AssetBlindingFactor` and `ValueBlindingFactor` hold a `secp256k1_zkp::SecretTweak`. They keep
   constant-time equality but no longer implement `Copy`, `Hash`, ordering, `Display`, the hex
   formatting traits or `Borrow<[u8]>`, and `into_inner` returns `SecretTweak`. Use
